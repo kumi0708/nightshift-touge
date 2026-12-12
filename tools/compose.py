@@ -18,7 +18,7 @@ for name,source in json.loads((here/'sources.json').read_text()).items():
   target.write_bytes(data)
 rng=np.random.default_rng(731)
 sr=44100
-tick=15/156
+tick=15/155
 bar=16*tick
 N=round(96*bar*sr)
 def bus():return np.zeros((N,2),dtype=np.float32)
@@ -45,7 +45,7 @@ def drum(n,p,v,pan=0):
  x=sample(n)
  add(dr,p,x,v,pan)
 t=time(.37)
-sub=np.tanh(2.2*np.sin(2*pi*(48*t+1.76*(1-np.exp(-92*t))+.32*(1-np.exp(-950*t))))*np.exp(-13*t))
+sub=np.tanh(2.2*np.sin(2*pi*(61*t+1.76*(1-np.exp(-92*t))+.32*(1-np.exp(-950*t))))*np.exp(-13*t))
 clap=filt(rng.normal(size=len(t)),[950,9300],'bandpass')*sum(np.where(t>i,np.exp(-(t-i)*a),0) for i,a in [(0,260),(.009,240),(.02,205),(.029,18)])
 shell=np.sin(2*pi*(192*t+.83*(1-np.exp(-88*t))))*np.exp(-24*t)
 def kick(p,v):
@@ -81,7 +81,7 @@ def synth(k,n,d,side):
  x=2*pi*f*t
  if k=='bass':
   phase=x+1.05*(1-np.exp(-105*t))
-  y=np.sin(phase)+.47*np.sin(phase*2)+.32*sig.sawtooth(phase*2,.73)
+  y=np.sin(phase)+.72*np.sin(phase*2)+.32*sig.sawtooth(phase*2,.73)
   y=np.tanh(y*1.55)+.4*filt(sig.sawtooth(x+.8),1200)*np.exp(-18*t)
   return (y*env(t,t[-1],.001,.014)).astype('f')
  if k=='arp':
@@ -109,99 +109,132 @@ def play(k,n,p,d,v):
   y=synth(k,n,d,side)
   add(mel if k=='lead' else band,p,y,v*.63,.72*side)
   add(space,p,y,v*.32,.72*side)
-# F sharp minor, three distinct 8-bar phrases. Positions in sixteenths.
-ch={'f':(30,[57,61,66]),'D':(38,[57,62,66]),'E':(40,[59,64,68]),'A':(33,[57,61,64]),'b':(35,[59,62,66]),'C':(37,[56,61,65]),'c':(37,[56,61,64])}
-theme=[
-[(0,73,2.7),(3,71,.8),(4,69,5.8),(10,66,1.8),(12,69,1.8),(14,73,1.8)],
-[(0,76,5.6),(6,75,1.7),(8,76,2.7),(11,78,.9),(12,76,1.7),(14,71,1.7)],
-[(0,68,2.8),(3,69,.9),(4,71,3.7),(8,73,5.4),(14,76,1.8)],
-[(0,78,7.4),(8,76,1.8),(10,73,2.8),(13,71,.8),(14,69,1.7)],
-[(0,71,3.6),(4,69,1.7),(6,71,1.7),(8,74,5.6),(14,73,1.8)],
-[(0,71,2.8),(3,73,.8),(4,76,5.8),(10,78,1.8),(12,80,3.7)],
-[(0,81,5.8),(6,80,1.8),(8,78,2.8),(11,76,.8),(12,73,3.8)],
-[(0,77,3.8),(4,73,1.8),(6,68,1.8),(8,71,1.8),(10,73,1.8),(12,77,3.3)]]
-riff=[
-[(0,66,1.6),(3,66,.8),(4,69,1.7),(6,73,3.5),(10,71,1.6),(12,69,1.8),(14,68,1.8)],
-[(0,66,3.6),(5,61,.9),(6,66,1.7),(8,69,1.7),(10,73,1.7),(12,74,1.7),(14,73,1.8)],
-[(0,71,2.6),(3,68,.8),(4,64,3.6),(8,68,1.7),(10,71,1.7),(12,76,3.6)],
-[(0,73,3.3),(4,68,1.7),(6,65,5.6),(12,68,1.7),(14,73,1.8)]]
+# Slipstream — D minor. The score is in sixteenths, with a separate four-bar
+# percussion stem for the live race mix. No audio from the reference is used.
+ch={'d':(38,[57,62,65]),'g':(31,[58,62,67]),'B':(34,[58,62,65]),'C':(36,[60,64,67]),
+    'a':(33,[57,60,64]),'A':(33,[57,61,64]),'F':(41,[57,60,65])}
+# Short brass calls with a descending answer from the other side.
+call=[
+'74 0 69 72 74 - 77 - 76 74 0 69 72 - 69 0',
+'70 - 74 0 77 - 81 0 82 - 81 77 74 - 70 0',
+'72 0 67 70 72 - 76 - 79 76 0 72 76 - 79 0',
+'81 - - 79 77 - 76 74 72 0 69 72 77 - 76 0',
+'74 0 69 72 74 - 77 - 81 79 0 77 74 - 77 0',
+'82 - 81 0 77 - 74 0 70 0 74 77 82 - 81 0',
+'79 - 76 0 72 74 76 79 84 - 82 0 79 - 76 0',
+'76 0 73 0 69 - 73 - 76 79 81 - 85 - - 0']
+anthem=[
+'81 - - - - 79 77 - 74 - - 76 77 - 81 -',
+'79 - - 77 76 - - - 72 - 74 - 76 - - 0',
+'77 - - - 79 0 81 - 84 - - - 81 - 77 -',
+'76 - - 74 72 - - 0 69 - - 72 76 - 79 -',
+'82 - - - - - 81 79 77 - 74 - 77 - - 0',
+'79 - - 77 76 - 72 - 76 - - 79 84 - 82 -',
+'81 - - - 74 0 77 - 81 - - 84 86 - - -',
+'85 - - 81 79 - 76 - 73 - 76 - 81 - - 0']
+verse=[
+'0 0 69 - 69 0 65 - 62 - 65 0 69 - - 0',
+'0 0 65 67 70 - - 69 65 - 62 - - 0 0 0',
+'0 67 67 0 72 - 70 - 67 0 64 - 67 - - 0',
+'69 - 73 - 76 - - - 73 - 69 - 64 0 0 0']
 lift=[
-[(0,62,3.6),(4,66,2),(6,69,5.3),(12,71,2),(14,73,2)],
-[(0,76,6),(6,74,2),(8,71,3.7),(12,68,3.5)],
-[(0,69,2),(2,71,2),(4,73,6),(10,76,2),(12,78,3.6)],
-[(0,77,5.7),(6,73,1.7),(8,68,1.8),(10,73,1.8),(12,77,3.6)]]
-order=['riff','verse','rise','hook','riff','breaks','solo','hook','bridge','rise','final','final']
+'67 - 70 - 74 - - - 72 - 70 - 67 - 70 -',
+'72 - - 74 76 - - - 79 - 76 - 72 - - 0',
+'69 - 72 - 74 - - - 77 - - 76 74 - 72 -',
+'73 - - - 76 - - - 79 - 81 - 85 - - 0']
+def phrase(line):
+ seq=line.split()
+ assert len(seq)==16
+ for j,key in enumerate(seq):
+  if key in ('0','-'):continue
+  d=1
+  while j+d<16 and seq[j+d]=='-':d+=1
+  yield j,int(key),d
+@lru_cache(None)
+def brass(n,d,side):
+ t=time(d*tick)
+ f=440*2**((n-69)/12)
+ phase=2*pi*f*(t-.0014*(1-np.exp(-t*105))+.000072*np.sin(t*35)*np.minimum(t*6,1))
+ # A bright octave stack through a fast filter envelope.
+ waves=sum(sig.sawtooth(phase*ratio*(1+side*.0019)+q) for q,ratio in
+            [(0,1),(.71,.992),(1.8,1.008),(.13,2.006),(.49,.501)])
+ y=np.tanh(.49*waves+.6*sig.square(phase,.27+.08*np.sin(t*23)))
+ y=filt(y,[280,9200],'bandpass')
+ y=y*.67+filt(y,2100)*.34+y*.3*np.exp(-t*26)
+ return y*env(t,t[-1],.003,.016)
+def horn(n,p,d,v):
+ for side in [-1,1]:
+  y=brass(n,d,side)
+  add(mel,p,y,v*.68,side*.69)
+  add(space,p,y,v*.35,side*.65)
+def sweep(p,d,vol):
+ t=time(d*tick)
+ z=rng.normal(size=len(t))
+ add(fx,p,filt(z,[2250,13100],'bandpass')*(t/t[-1])**2.5,vol)
+ add(fx,p,np.sin(2*pi*(100*t+155*t*t))*np.sin(pi*t/t[-1])**2,.095)
+order=['launch','verse','rise','hook','sprint','verse','rise','hook','break','sprint','final','finish']
 for m in range(96):
  sec=order[m//8];i=m%8;p=m*16
- hook=sec in ['hook','final']
- half=sec=='bridge' and i<4
- broken=sec in ['breaks','verse']
- seq='DEcfbEAC' if hook else 'DEfCDEfC' if sec in ('rise','bridge') else 'fDECfDEC'
+ hook=sec in ('hook','final')
+ riff=sec in ('launch','finish','sprint')
+ light=sec=='break' and i<4
+ seq='BCFaBCdA' if hook else 'gCdAgCdA' if sec in ('rise','break') else 'dBCFdBCA' if riff else 'dBCAdBCA'
  root,triad=ch[seq[i]]
- tonic=root+12 if root<40 else root
- stop=i==7 and sec in ['rise','bridge','breaks','riff','final']
- if i==0 or (i==4 and hook):
-  drum('CrashL0' if m%16==0 else 'CrashR0',p,.83)
-  t=time(1.3)
-  add(fx,p,np.sin(2*pi*(39*t+3.4*(1-np.exp(-42*t))))*np.exp(-3*t),.45)
- if not half:
+ cut=i==7 and sec in ['rise','verse','sprint','break','finish']
+ if i==0 or (i==4 and (hook or riff)):
+  drum('CrashL0' if m%16==0 else 'CrashR0',p,.78)
+  t=time(1.05)
+  add(fx,p,np.sin(2*pi*(42*t+2.9*(1-np.exp(-46*t))))*np.exp(-3.4*t),.32)
+ if not light:
   for j in range(4):
    a=p+j*4
-   if stop and j==3:continue
-   if not broken or j in (0,2):kick(a,.94)
-   if broken and j in [1,2]:kick(a+2 if j==1 else a+3,.79)
-   if j%2:snare(a,1.05)
-   elif j==2 and i%2:snare(a+1,.19)
-   if hook or sec=='solo':drum('RideL0',a,.36,-.4)
+   if cut and j==3:continue
+   kick(a,1.09)
+   if j%2:snare(a,.99)
+   if j==2 and i%2:snare(a+1,.14)
    for k in range(4):
-    if k==2:drum('HihatOpen0',a+k,.69,.34)
-    elif k!=1 or i%2:drum('HihatClosed'+str(k%2),a+k+rng.uniform(-.025,.025),rng.uniform(.46,.85),-.29)
-   for k in ([0,2,3] if broken else [1,2,3]):
-    play('bass',root+(12 if k==3 and j%2==0 else 0),a+k,1.65 if broken and k==0 else .87,.54 if k==2 else .425)
-   if hook or sec in ('rise','solo'):
-    for k in ([0,1,2,3] if i>3 else [0,2]):
-     play('arp',triad[[0,1,2,1][k]]+12,a+k,1.36,.114)
+    if k==2:drum('HihatOpen0',a+k,.85,.27)
+    else:drum('HihatClosed'+str(k%2),a+k+rng.uniform(-.02,.02),rng.uniform(.53,.87),-.38)
+   for k,n,vol in [(1,root,.37),(2,root,.62),(3,root+12,.46)]:
+    if k==3 and j==3 and i%2==1:n=root+7
+    play('bass',n,a+k,.91,vol)
+   for key in triad:
+    play('pad',key,a+1.94,1.63,.157)
+    if j%2==0 and hook:play('air',key+12,a,5.6,.076)
+   if not riff:
+    for k in ([0,1,2,3] if sec=='rise' else [0,2]):
+     play('arp',triad[[0,2,1,2][k]]+12,a+k,1.26,.125)
+   if riff or hook:
+    chord(root if root>=40 else root+12,a,1.42 if j%2 else 2.9,.158,j%2==1)
+   if j==3 and i in (1,5):kick(a+3,.47)
   if i%4==3:
-   for j in range(4):drum('Tom'+str(j+1)+'0',p+8+j*(.93 if stop else 1.85),.97,(j-1.5)*.32)
-   if not stop:kick(p+14,.91)
+   for j in range(4):drum('Tom'+str(j+1)+'0',p+8+j*(.96 if cut else 1.74),.78,(j-1.5)*.34)
   if i==7:
-   t=time(bar)
-   add(fx,p,filt(rng.normal(size=len(t)),[1450,12500],'bandpass')*(t/bar)**2,.21)
-   for k in range(8):snare(p+4+k,.17+k*.066)
-   drum('China0',p+11.8,.51)
+   sweep(p-16,28 if cut else 32,.19)
+   for k in range(8):snare(p+4+k,.12+k*.065)
+   drum('China0',p+11.8,.5)
  else:
-  kick(p,.9);snare(p+8,.82);kick(p+11,.83)
-  play('bass',root,p,10,.38)
- for key in triad:
-  play('pad',key,p,11.6 if stop else 15.8,.146 if not half else .205)
-  if sec in ['bridge','rise'] or hook:play('air',key+12,p,7.6,.078)
- if not half:
-  if hook or sec=='solo':
-   actions=[(0,5.7),(6,1.45),(8,3.4),(12,1.7),(14,1.7)]
-  elif sec=='rise':actions=[(0,3.3),(4,1.7),(6,1.7),(8,3.6),(12,3.6)]
-  else:actions=[(0,2.6),(3,.87),(4,.81),(6,1.5),(8,1.4),(10,.9),(11,.9),(12,2.7),(15,.8)]
-  for k,d in actions:
-   if stop and k>=12:continue
-   chord(tonic+(7 if k==6 and broken else 0),p+k,d,.275 if d>=2 else .247,d<2)
- if broken:
-  for j in [0,3,6,10,11,14]:
-   if stop and j>=12:continue
-   play('arp',triad[(i+j)%3]+12,p+j,1.8,.23)
-  if i%2==0:continue
- phrase=theme[i] if hook or sec=='solo' else lift[i%4] if sec in ('rise','bridge') else riff[i%4]
- for j,(at,n,d) in enumerate(phrase):
-  if stop and at>=12:continue
-  if not broken and sec!='solo':
-   play('air' if half else 'lead',n,p+at,d,.29 if sec!='rise' else .23)
-   if hook:play('lead',n-12,p+at,d,.126)
-  if sec in ['solo','riff','final','verse','breaks'] or m>=28 and hook:
-   high=sec=='solo' or broken or sec=='riff'
-   y=gtr(n if high else n-12,d,1+j%2,False,True,2 if j==0 or d>4 else .23)
-   y=filt(y,3150)
-   add(mel,p+at,y,.57 if high else .37,-.12)
-   add(space,p+at,y,.47,.26)
- if sec=='final' and i>=4:
-  for j in range(4):drum('CrashR0',p+j*4,.28,.6)
+  for key in triad:play('air',key+12,p,15.9,.29)
+  play('bass',root,p,7.5,.34)
+  kick(p,.79);snare(p+8,.76)
+  if i==3:sweep(p,16,.17)
+ notes=call[i] if riff else anthem[i] if hook else verse[i%4] if sec=='verse' else lift[i%4]
+ for j,n,d in phrase(notes):
+  if cut and j>=12:continue
+  duration=d-.105
+  if riff:
+   horn(n,p+j,duration,.365 if d>1 else .31)
+   if j%4==0:play('lead',n-12,p+j,duration,.156)
+   if sec=='finish' and d>1:play('air',n+3 if n%12 in [1,2,4,7,9] else n+4,p+j,duration,.089)
+  else:
+   play('air' if light else 'lead',n,p+j,duration,.33 if hook else .25)
+   if hook or sec=='rise':
+    horn(n-12,p+j,duration,.187)
+   if sec in ['verse','final'] or hook and i>=4:
+    y=filt(gtr(n,duration,1+j%2,False,True,1.65 if d>=3 else .1),3400)
+    add(mel,p+j,y,.37 if hook else .49,-.18);add(space,p+j,y,.31,.24)
+ if hook and i%2:
+  for k,n in enumerate([triad[0],triad[1],triad[2]]):horn(n+12,p+13+k,.73,.18)
 print('arrangement done',flush=True)
 # Duck the bass and sustain under the kick. Reverb and dotted-eighth taps on a separate return.
 for i in range(0,N,sr*8):
@@ -217,12 +250,13 @@ for delay,v in [(3,.26),(6,.115),(9,.062)]:
 compress=Compressor(threshold_db=-12,ratio=3,attack_ms=19,release_ms=88)
 master=Pedalboard([Compressor(threshold_db=-10,ratio=2,attack_ms=21,release_ms=104),Limiter(threshold_db=-1.2,release_ms=74)])
 dr=compress(dr.T.copy(),sr).T
-mix=dr*.92+band*.99+mel*1.14+fx*.79+bass*.88
+mix=dr*1.04+band*.88+mel*1.08+fx*.79+bass*.96
 mix=filt(mix,31,'highpass').astype('f')
-mix+=.145*filt(mix,7400,'highpass').astype('f')
+mix+=.27*filt(mix,4700,'highpass').astype('f')
+mix-=.36*filt(mix,[205,930],'bandpass').astype('f')
 # Leave space for road and engine transients in the game mixer.
-mix-=.20*filt(mix,[1450,3650],'bandpass').astype('f')
-mix=master((mix.T*.87).copy(),sr).T*.87
+mix+=.48*filt(mix,[1550,5700],'bandpass').astype('f')
+mix=master((mix.T*.77).copy(),sr).T*.87
 q=np.arange(N)/sr/bar
 mix*=(1-.20*np.clip(np.minimum((q-64)*2,(68-q)*2),0,1))[:,None]
 mix[:400]*=np.linspace(0,1,400)[:,None];mix[-720:]*=np.linspace(1,0,720)[:,None]
@@ -230,4 +264,22 @@ print('peak, rms',abs(mix).max(),np.std(mix),[round(float(np.std(a)),3) for a in
 
 enc=lameenc.Encoder()
 enc.set_bit_rate(224);enc.set_in_sample_rate(sr);enc.set_channels(2);enc.set_quality(2)
-(here.parent/'public'/'apex-ignition.mp3').write_bytes(enc.encode((32760*np.clip(mix,-1,1)).astype('<i2').tobytes())+enc.flush())
+(here.parent/'public'/'slipstream.mp3').write_bytes(enc.encode((32760*np.clip(mix,-1,1)).astype('<i2').tobytes())+enc.flush())
+
+# Drum break that can be faded in over any four bars, independent of key.
+boost=np.zeros((round(4*bar*sr),2),dtype='f')
+for j in range(16):
+ p=j*4
+ add(boost,p,sample('RideL0'),.75,-.53)
+ add(boost,p+2,sample('HihatOpen0'),.82,.42)
+ for k in [1,3]:
+  add(boost,p+k,sample('HihatClosed'+str(j%2)),1.06,(-1)**j*.56)
+ if j%2:add(boost,p+.08,clap,.48,.2)
+ if j%4==3:
+  for k in range(3):add(boost,p+1+k,sample('Tom'+str(k+1)+'0'),.84,k*.54-.54)
+boost=filt(boost,170,'highpass').astype('f')
+boost=.8*np.tanh(boost*1.78)
+boost[-1100:]*=np.linspace(1,0,1100)[:,None]
+enc=lameenc.Encoder()
+enc.set_bit_rate(192);enc.set_in_sample_rate(sr);enc.set_channels(2);enc.set_quality(2)
+(here.parent/'public'/'slipstream-drums.mp3').write_bytes(enc.encode((32760*boost).astype('<i2').tobytes())+enc.flush())

@@ -4,8 +4,9 @@ const $=id=>document.getElementById(id)
 const controls=['music','motor','tires']
 const levels={music:.52,motor:.72,tires:.64}
 const storage='nightshift.audio.'
-const song=new URL('apex-ignition.mp3',document.baseURI)
-let download
+const song=new URL('slipstream.mp3',document.baseURI)
+let download,drums,percussion
+const drumSong=new URL('slipstream-drums.mp3',document.baseURI)
 function fetchTrack(){
  if(!download)download=fetch(song,{priority:'low'}).then(r=>{
   if(!r.ok)throw Error('BGM '+r.status)
@@ -98,7 +99,7 @@ function createMixer(){
  skid.voice=play(squeal,skid)
 }
 // 96 bars of 4/4. Jump on an even bar to the 16-bar closing refrain.
-const barDuration=240/156, songLength=96*barDuration
+const barDuration=240/155, songLength=96*barDuration
 const musicVoices=new Set()
 function cueMusic(startBar,when){
  const source=ctx.createBufferSource()
@@ -118,12 +119,33 @@ function cueMusic(startBar,when){
  source.onended=()=>{musicVoices.delete(voice);level.disconnect()}
  return voice
 }
+// The extra four-bar part follows the same audio clock as the main track.
+// It keeps its phase across the jump into the closing refrain.
+function joinDrums(){
+ if(!drums||!bgm||percussion||!active||done)return
+ const duration=4*barDuration
+ const offset=drums.duration-duration>.02?1105/44100:0
+ const source=ctx.createBufferSource()
+ const level=gain(mix.music)
+ source.buffer=drums;source.loop=true
+ source.loopStart=offset;source.loopEnd=offset+duration
+ source.connect(level)
+ const when=Math.max(bgm.when,ctx.currentTime+.01)
+ source.start(when,offset+(when-bgm.when)%duration)
+ percussion={source,level}
+}
 function startMusic(){
  if(!track||bgm||!active||done)return
  bgm=cueMusic(0,ctx.currentTime+.025)
+ joinDrums()
 }
 function stopMusic(){
  const now=ctx.currentTime
+ if(percussion){
+  target(percussion.level.gain,0,.009)
+  percussion.source.stop(now+.05)
+  percussion=null
+ }
  for(const {source,level} of musicVoices){
   level.gain.cancelScheduledValues(now)
   level.gain.setTargetAtTime(0,now,.008)
@@ -149,6 +171,9 @@ function finalRefrain(now){
 }
 function loadMusic(){
  if(loading||track)return
+ if(!drums)fetch(drumSong).then(r=>{if(!r.ok)throw Error('Drums '+r.status);return r.arrayBuffer()})
+ .then(bytes=>ctx.decodeAudioData(bytes)).then(b=>{drums=b;joinDrums()})
+ .catch(error=>console.warn('Drum layer unavailable',error))
  loading=fetchTrack()
  .then(bytes=>ctx.decodeAudioData(bytes)).then(b=>{track=b;download=null;startMusic()})
  .catch(error=>{console.warn(error);$('songTitle').textContent='BGM 読込失敗・再試行';loading=null})
@@ -196,7 +221,7 @@ for(const id of controls){
  update()
 }
 $('mute').onclick=toggle
-$('songTitle').onclick=()=>{if(active&&!track){$('songTitle').textContent='APEX IGNITION · 156 BPM';loadMusic()}}
+$('songTitle').onclick=()=>{if(active&&!track){$('songTitle').textContent='SLIPSTREAM · 155 BPM';loadMusic()}}
 window.addEventListener('keydown',e=>{
  if(e.code==='KeyM'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.type!=='search')toggle()
 })
@@ -232,7 +257,7 @@ export function leaveRace(){
  active=false;sync()
  stopMusic()
 }
-export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,finished,snow,progress}){
+export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,finished,snow,progress,chain=0}){
  if(!active||!ctx||done)return
  const now=ctx.currentTime
  if(finished){
@@ -243,6 +268,11 @@ export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,fin
  return
  }
  if(progress>=.8)finalRefrain(now)
+ if(percussion){
+  const intensity=clamp(chain/1.45+Math.abs(slide)*.34+clamp((speed-102)/68)*.28)
+  const amount=Math.max(intensity,progress>=.8?.68:0)
+  target(percussion.level.gain,amount*.84,chain>0?.105:.38)
+ }
  if(hit&&!wasHit)burst(mix.tires,1250,.84,.41)
  wasHit=hit>0
  if(previousGear&&gear!==previousGear){

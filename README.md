@@ -17,11 +17,11 @@
 
 ## サウンド
 
-走行開始と同時にオリジナル曲「APEX IGNITION」（156 BPM・約2分28秒）が流れます。進捗80%で次の2小節区切りからラストサビに入り、ゴールまで繰り返します。SOUND で BGM、エンジン、タイヤ・SE の音量を個別に変更できます。M キーで一括消音・解除。音量と消音状態はブラウザに保存します。
+走行開始と同時にオリジナル曲「SLIPSTREAM」（155 BPM・約2分29秒）が流れます。高速走行やドリフトの連続加点に合わせ、リズムにシンバルとタムが重なります。進捗80%で次の2小節区切りからラストサビに入り、ゴールまで繰り返します。SOUND で BGM、エンジン、タイヤ・SE の音量を個別に変更できます。M キーで一括消音・解除。音量と消音状態はブラウザに保存します。
 
 エンジンは Web Audio で合成し、回転数、アクセル開度、シフトチェンジで音を変化させています。タイヤ音は横滑りとブレーキ、速度、雪道に連動します。車両選択に戻ると再生を停止します。
 
-### APEX IGNITION — Credits
+### SLIPSTREAM — Credits
 
 Drum samples provided by DrumGizmo.org. [MuldjordKit](https://freepats.zenvoid.org/Percussion/acoustic-drum-kit.html) recorded by Lars Muldjord, FreePats stereo version by Roberto, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The drum samples were sequenced, layered, equalized and compressed. Guitar parts use [FreePats Electric Guitar FSBS dist1](https://freepats.zenvoid.org/ElectricGuitar/distorted-electric-guitar.html) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), pitched, edited and mixed with original synthesizer parts.
 
