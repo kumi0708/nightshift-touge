@@ -95,6 +95,7 @@ export function garage(select,start){
  }
  query.oninput=populate
  el('go').onclick=launch
+ el('go').textContent='コースへ　 ››'
  el('choose').onclick=()=>{document.body.classList.add('selecting');query.value='';populate()}
  populate()
  return e=>{
