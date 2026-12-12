@@ -1,3 +1,4 @@
+import {skidmarks} from './skidmarks.js'
 import {skyShader,updateDawn} from './dawn.js'
 import {startCountdown,signalSound,leaveRace,updateSound} from './sound.js'
 import {courses,trace} from './courses.js'
@@ -220,6 +221,7 @@ const snowfall=new T.Points(flakes,new T.PointsMaterial({size:.048,color:0xe2eef
 scene.add(snowfall)
 const smoke=Array.from({length:36},()=>{const m=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false}));scene.add(m);m.life=0;return m})
 let keys={},s,v,u,w,steer,elapsed,score,chain,slide,hit,finished,camA,count=0
+const tracks=skidmarks(scene,max(...courses.map(c=>c.L)))
 let phase='ready',deadline=0
 const launch=$('launch'),signal=$('signal')
 function showSignal(n){
@@ -244,6 +246,7 @@ function updateStart(now){
  }else if(phase==='racing'&&signal.textContent&&now>deadline+850)signal.textContent=''
 }
 function reset(){
+ tracks.clear()
  phase='ready'
  signal.textContent=''
  launch.hidden=false
@@ -302,6 +305,10 @@ function drive(dt){
 function draw(){
  const p=road[Math.floor(s)],yaw=p.a+u*.022+slide*.51
  car.position.copy(point(s,w,.02));car.rotation.set(p.slope*cos(yaw-p.a),-yaw,-p.slope*sin(yaw-p.a)-steer*.012,'YXZ')
+ if(!selecting&&!finished&&phase==='racing'){
+   const strength=v>7&&!hit?.86*T.MathUtils.smoothstep(abs(slide),.14,.73):0
+   tracks.append(s,w,yaw,body.userData,road,route.width,strength)
+ }
  updateVehicle(s,keys.ArrowDown||keys.Space||keys.KeyS)
  const back=5.97+v*.021
  camera.position.copy(point(s-back,w*.84,1.5))

@@ -36,7 +36,7 @@ export function buildVehicle(car,texture,spec){
  const uvRear=atlas&&rearUV(atlas,index)
  const {rows,Z,Y,w,h,f,r,cy,rad,cowl,deck,base,wing,slot,L,W,H,R,wb,side}=shapeFor(spec,texture)
  const color=colors[spec.paint],rear=atlas||texture('rear.png')
- car.userData={L,W,H,tailY:Y(base)*.78}
+ car.userData={L,W,H,rearX:W*.497-.111,rearZ:Z(r),tailY:Y(base)*.78}
  const paint=new T.MeshPhysicalMaterial({color,roughness:.245,metalness:.17,clearcoat:1,side:T.DoubleSide})
  const trim=new T.MeshStandardMaterial({color:0x090b10,roughness:.56,side:T.DoubleSide})
  const glass=new T.MeshPhysicalMaterial({color:0x08121d,metalness:.52,roughness:.09,clearcoat:1,side:T.DoubleSide})
