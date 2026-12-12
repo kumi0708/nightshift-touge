@@ -4,6 +4,12 @@
 @media(pointer:coarse),(max-width:760px){#help{display:none}#touch{display:flex}footer,article{bottom:14%;transform:scale(.72);transform-origin:bottom right}footer{transform-origin:bottom left}small{font-size:9px;letter-spacing:1px}aside strong{font-size:23px}section{top:15%;font-size:15px}#msg{bottom:38%;font-size:16px}}
 </style>
 <body class="selecting">
+<details id="sound"><summary aria-label="サウンド設定"><svg width="19" height="17" viewBox="0 0 20 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M2 7v4M6 4v10M10 2v14M14 6v6M18 4v10"/></svg> SOUND</summary>
+<div id="mixer"><button id="songTitle">Over the Redline · 160 BPM</button>
+<label>BGM<input type="range" id="music"><output id="musicValue"></output></label>
+<label>エンジン<input type="range" id="motor"><output id="motorValue"></output></label>
+<label>タイヤ・SE<input type="range" id="tires"><output id="tiresValue"></output></label>
+<button id="mute">消音　M</button></div></details>
 <main id="garage">
 <div id="showroom">
 <div class="brand"><h1>NIGHT<em>SHIFT</em></h1><div id="angles"><button data-view="0">後方</button><button data-view=".78" aria-pressed="true">斜め</button><button data-view="1.57">側面</button></div></div>

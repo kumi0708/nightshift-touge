@@ -1,3 +1,4 @@
+import {startRace,leaveRace,updateSound} from './sound.js'
 import {courses,trace} from './courses.js'
 import {garage} from './garage.js'
 import './garage.css'
@@ -176,7 +177,7 @@ let updateVehicle,spec,selecting=true
 const body=new T.Group();car.add(body)
 function select(next){
  selecting=true;keys={};reset()
- if(gain)gain.gain.value=0
+ leaveRace()
  if(spec===next)return
  spec=next
  body.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})
@@ -221,15 +222,21 @@ function reset(){
  for(const m of smoke)m.life=0
 }
 reset()
-let audio,osc,gain
 function press(k){
- if(!audio){audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain();gain.gain.value=0;osc.type='triangle';osc.connect(gain).connect(audio.destination);osc.start()}
- keys[k]=true;if(k==='KeyR')reset()
+ keys[k]=true
+ if(k==='KeyR'){reset();startRace(spec)}
 }
 let menuKey
-onkeydown=e=>{if(menuKey?.(e)||selecting)return;if(!e.repeat)press(e.code)}
+onkeydown=e=>{
+ if(e.target.closest?.('#sound')&&($('sound').open||e.code==='Enter')&&['Enter','Space','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Escape'].includes(e.code)){
+ if(e.code==='Escape')$('sound').open=false
+ return
+ }
+ if(menuKey?.(e)||selecting)return
+ if(!e.repeat)press(e.code)
+}
 onkeyup=e=>keys[e.code]=false
-onblur=()=>{keys={};if(gain)gain.gain.value=0}
+onblur=()=>{keys={}}
 for(const b of document.querySelectorAll('[data-k]')){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.k)}
  b.onlostpointercapture=()=>keys[b.dataset.k]=false
@@ -314,7 +321,8 @@ function ui(){
  }
  for(const [width,color] of [[10,'#101328aa'],[5,'#fff']]){map.strokeStyle=color;map.lineWidth=width;map.stroke()}
  map.restore();map.beginPath();map.moveTo(90,116);map.lineTo(99,137);map.lineTo(90,133);map.lineTo(81,137);map.closePath();map.fillStyle='#ff3456';map.fill()
- if(audio){gain.gain.value=v&&!finished&&document.hasFocus()?.055:0;osc.frequency.setTargetAtTime(50+v*2+(km%36)*2.7,audio.currentTime,.06)}
+ updateSound({speed:km,gear,slide,steer,hit,finished,snow:route.snow,
+  throttle:keys.ArrowUp||keys.KeyW,brake:keys.ArrowDown||keys.KeyS,drift:keys.Space&&v>8})
 }
 let last=performance.now()
 function frame(now){
@@ -338,6 +346,6 @@ Promise.all(['side','side0','side1','side2','side3','grid0','grid1','grid2'].map
  const map=await loader.loadAsync(import.meta.env.BASE_URL+path)
  maps.set(path,map)
 })).then(()=>{
- menuKey=garage(select,()=>{keys={};reset();camera.clearViewOffset();selecting=false})
+ menuKey=garage(select,()=>{keys={};reset();camera.clearViewOffset();selecting=false;startRace(spec)})
  requestAnimationFrame(frame)
 }).catch(e=>{$('cars').textContent='読み込みに失敗しました。再読み込みしてください。';console.error(e)})

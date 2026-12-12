@@ -64,3 +64,25 @@
  #selector{gap:6px}#go{padding:9px}
 }
 @media(max-height:400px){#title,#routeInfo{display:none}#selector{gap:3px}}
+#sound{position:absolute;top:max(15%,96px);left:calc(3% + 104px);z-index:8;font:700 12px Arial,sans-serif}
+#choose{top:max(15%,96px)}
+.selecting #sound{left:4vw;top:calc(4vh + clamp(22px,3vw,48px) + 16px)}
+#sound summary{display:flex;align-items:center;gap:7px;list-style:none;border-radius:8px;padding:8px 11px;color:#fff;background:#080d21d9;border:1px solid #ffffff60;cursor:pointer;letter-spacing:1px}
+#sound summary::-webkit-details-marker{display:none}
+#sound svg{color:#ff4563}
+#sound:has(#mute[aria-pressed=true]) svg{color:#8991ac}
+#mixer{position:absolute;top:calc(100% + 6px);left:0;width:267px;padding:14px;background:#080f20f7;border:1px solid #ffffff3b;border-radius:10px;box-shadow:0 12px 32px #04091f66}
+#mixer label{display:grid;grid-template-columns:70px 1fr 26px;align-items:center;margin:7px 0;font-size:12px}
+#mixer input{width:100%;accent-color:#ff4563;cursor:pointer;height:24px;touch-action:none}
+#mixer output{text-align:right;color:#cfd7fd}
+#mixer button{cursor:pointer;width:100%;padding:7px}
+#songTitle{font-style:italic;letter-spacing:.5px;color:#ff7186;border:0;text-align:left;padding-left:0!important}
+#mute[aria-pressed=true]{background:#ba2541}
+@media(max-width:760px),(max-height:510px){
+ #choose,#sound{top:62px}
+ #sound{left:calc(3% + 89px)}
+ .selecting #sound{top:53px;left:16px}
+ #sound summary{font-size:10px;padding:5px}
+ body:not(.selecting) #mixer{left:-87px}
+ #mixer{max-height:calc(100dvh - 100px);overflow:auto;touch-action:pan-y}
+}
