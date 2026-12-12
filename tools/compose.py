@@ -45,11 +45,11 @@ def drum(n,p,v,pan=0):
  x=sample(n)
  add(dr,p,x,v,pan)
 t=time(.37)
-sub=np.tanh(2.2*np.sin(2*pi*(61*t+1.76*(1-np.exp(-92*t))+.32*(1-np.exp(-950*t))))*np.exp(-13*t))
+sub=np.tanh(2.2*np.sin(2*pi*(53*t+2.33*(1-np.exp(-70*t))+.32*(1-np.exp(-950*t))))*np.exp(-11*t))
 clap=filt(rng.normal(size=len(t)),[950,9300],'bandpass')*sum(np.where(t>i,np.exp(-(t-i)*a),0) for i,a in [(0,260),(.009,240),(.02,205),(.029,18)])
 shell=np.sin(2*pi*(192*t+.83*(1-np.exp(-88*t))))*np.exp(-24*t)
 def kick(p,v):
- add(dr,p,sub,.86*v);drum('KdrumL'+str(int(p)%2),p,1.32*v)
+ add(dr,p,sub,1.21*v);drum('KdrumL'+str(int(p)%2),p,1.32*v)
 def snare(p,v):
  drum('Snare'+str(int(p/4)%2),p,1.52*v)
  add(dr,p+.055,clap,v*.38,.13)
@@ -82,7 +82,7 @@ def synth(k,n,d,side):
  if k=='bass':
   phase=x+1.05*(1-np.exp(-105*t))
   y=np.sin(phase)+.72*np.sin(phase*2)+.32*sig.sawtooth(phase*2,.73)
-  y=np.tanh(y*1.55)+.4*filt(sig.sawtooth(x+.8),1200)*np.exp(-18*t)
+  y=np.tanh(y*1.55)+.18*np.sin(phase)+.4*filt(sig.sawtooth(x+.8),1200)*np.exp(-18*t)
   return (y*env(t,t[-1],.001,.014)).astype('f')
  if k=='arp':
   y=np.sin(x+2.5*np.exp(-t*29)*np.sin(x*2))+.48*np.sin(x*2)+.24*np.sin(x*3)
@@ -247,16 +247,21 @@ fx+=verb(space.T.copy(),sr).T
 for delay,v in [(3,.26),(6,.115),(9,.062)]:
  s=round(tick*sr*delay)
  fx[s:]+=space[:-s,::-1]*v
-compress=Compressor(threshold_db=-12,ratio=3,attack_ms=19,release_ms=88)
+compress=Compressor(threshold_db=-12,ratio=2.6,attack_ms=28,release_ms=88)
 master=Pedalboard([Compressor(threshold_db=-10,ratio=2,attack_ms=21,release_ms=104),Limiter(threshold_db=-1.2,release_ms=74)])
 dr=compress(dr.T.copy(),sr).T
-mix=dr*1.04+band*.88+mel*1.08+fx*.79+bass*.96
+mix=dr*1.04+band*.95+mel*1.08+fx*.88+bass*1.18
 mix=filt(mix,31,'highpass').astype('f')
-mix+=.27*filt(mix,4700,'highpass').astype('f')
+mix+=.35*filt(mix,4700,'highpass').astype('f')
 mix-=.36*filt(mix,[205,930],'bandpass').astype('f')
 # Leave space for road and engine transients in the game mixer.
 mix+=.48*filt(mix,[1550,5700],'bandpass').astype('f')
-mix=master((mix.T*.77).copy(),sr).T*.87
+# Center sub-bass and widen the guitar and synth image above it.
+side=(mix[:,0]-mix[:,1])*.5
+width=.56*side-1.56*sig.sosfiltfilt(sig.butter(2,145,fs=sr,output='sos'),side)
+mix[:,0]+=width
+mix[:,1]-=width
+mix=master((mix.T*.60).copy(),sr).T*.875
 q=np.arange(N)/sr/bar
 mix*=(1-.20*np.clip(np.minimum((q-64)*2,(68-q)*2),0,1))[:,None]
 mix[:400]*=np.linspace(0,1,400)[:,None];mix[-720:]*=np.linspace(1,0,720)[:,None]

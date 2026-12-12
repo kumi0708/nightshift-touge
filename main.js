@@ -86,6 +86,9 @@ function point(s,w=0,h=0){
  const i=Math.floor(s),p=road[i],t=s-i
  return new V(p.x+sin(p.a)*t+w*cos(p.a),p.y+h+p.slope*t,p.z-cos(p.a)*t+w*sin(p.a))
 }
+function tunnelStart(){
+ return reverse?L-1600:1400
+}
 function buildRoad(){
  const lateral=route.width/11.2
  const localPoint=(s,w,h)=>point(s,w*lateral,h)
@@ -130,7 +133,7 @@ if(route.id===19){
  ribbon(-19,-5.5,1,-.03,0x1d313e)
 }else ribbon(-22,-5.5,10,-.03,route.snow?0xdfe6f2:0x91999f)
 if(route.tunnel){
- const from=reverse?L-1600:1400
+ const from=tunnelStart()
  ribbon(-6.4,6.4,6.4,6.4,0x444052,from,from+200)
  for(const d of [-1,1])ribbon(d*6.4,d*6.4,-.3,6.4,0x797583,from,from+200)
 }
@@ -322,6 +325,7 @@ function ui(){
  for(const [width,color] of [[10,'#101328aa'],[5,'#fff']]){map.strokeStyle=color;map.lineWidth=width;map.stroke()}
  map.restore();map.beginPath();map.moveTo(90,116);map.lineTo(99,137);map.lineTo(90,133);map.lineTo(81,137);map.closePath();map.fillStyle='#ff3456';map.fill()
  updateSound({progress:s/L,chain,speed:km,gear,slide,steer,hit,finished,snow:route.snow,
+  tunnel:route.tunnel&&s>=tunnelStart()&&s<tunnelStart()+200,
   throttle:keys.ArrowUp||keys.KeyW,brake:keys.ArrowDown||keys.KeyS,drift:keys.Space&&v>8})
 }
 let last=performance.now()

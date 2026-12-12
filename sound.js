@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id)
 const controls=['music','motor','tires']
 const levels={music:.52,motor:.72,tires:.64}
 const storage='nightshift.audio.'
-const song=new URL('slipstream.mp3',document.baseURI)
+const song=new URL('slipstream.mp3?mix=2',document.baseURI)
 let download,drums,percussion
 const drumSong=new URL('slipstream-drums.mp3',document.baseURI)
 function fetchTrack(){
@@ -18,7 +18,7 @@ window.addEventListener('load',()=>fetchTrack().catch(()=>{}),{once:true})
 let ctx,master,mix,active=false,muted=localStorage[storage+'mute']==='1'
 let bgm,track,loading,drive,road,skid,noise,exhaust,air,whine
 let spec,previousGear=0,cutUntil=0,wasHit=false,done=false
-let profile
+let profile,rumble,wind,skidPan,reflections,enginePan
 const profiles={
  FD3S:'rotor',FC3S:'rotor',GC8:'boxer',EA11R:'triple',
  BNR32:'six',BNR34:'six',BCNR33:'six',ER34:'six',JZA80:'six',NA1:'six',Z33:'six'
@@ -68,6 +68,36 @@ function motorBank(kind){
  })
  banks.set(kind,firing);return firing
 }
+function pan(out,position=0){
+ const node=ctx.createStereoPanner()
+ node.pan.value=position
+ node.connect(out)
+ return node
+}
+// Short, damped returns from opposite walls. Only vehicle sound reaches them.
+function trackSpace(){
+ const wet=gain(master)
+ const input=filter(wet,'highpass',135)
+ for(const [delay,position] of [[.031,-.8],[.047,.82],[.079,-.41],[.113,.56]]){
+  const echo=ctx.createDelay(.15)
+  echo.delayTime.value=delay
+  mix.motor.connect(echo)
+  mix.tires.connect(echo)
+  const wall=filter(pan(input,position),'lowpass',3350)
+  echo.connect(wall)
+  wall.connect(gain(echo,.33))
+ }
+ return wet
+}
+// A short falling pressure pulse for weight on gear changes and guardrail hits.
+function impact(out,volume,from,to,decay){
+ const now=ctx.currentTime,o=ctx.createOscillator(),g=gain(out)
+ o.frequency.setValueAtTime(from,now)
+ o.frequency.exponentialRampToValueAtTime(to,now+decay*.52)
+ g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(volume,now+.006)
+ g.gain.exponentialRampToValueAtTime(.0001,now+decay)
+ o.connect(g);o.start(now);o.stop(now+decay)
+}
 function createMixer(){
  ctx=new AudioContext()
  const limiter=ctx.createDynamicsCompressor()
@@ -76,13 +106,27 @@ function createMixer(){
  master=gain(limiter)
  mix=Object.fromEntries(controls.map(key=>[key,gain(master,levels[key])]))
  noise=buffer(3,()=>Math.random()*2-1)
- drive=gain(mix.motor)
+ reflections=trackSpace()
+ enginePan=pan(mix.motor)
+ drive=gain(enginePan)
+ // Crankshaft order stays locked to the motor even during shifts.
+ rumble=gain(filter(mix.motor,'highpass',32))
+ rumble.wave=buffer(2,t=>{
+  const a=2*Math.PI*50*t+.055*Math.sin(2*Math.PI*7*t)
+  return Math.tanh(1.18*Math.sin(a)+.33*Math.sin(2*a+.23)+.19*Math.sin(a*.5))
+ })
+ wind=gain(mix.motor)
+ for(const side of [-1,1]){
+  const turbulence=buffer(3,t=>(Math.random()*2-1)*(.84+.16*Math.sin(2*Math.PI*t*(side+3))))
+  play(turbulence,filter(pan(wind,side*.84),'bandpass',side===1?490:615,.95))
+ }
  exhaust=filter(drive,'lowpass',950,1.1)
  air=gain(mix.motor);play(noise,filter(air,'bandpass',760,1))
- road=gain(mix.motor);play(noise,filter(road,'lowpass',730))
+ road=gain(filter(mix.motor,'highpass',45));play(noise,filter(road,'lowpass',395))
  whine=gain(mix.motor)
  const tone=ctx.createOscillator();tone.connect(whine);tone.start();whine.voice=tone
- skid=gain(mix.tires)
+ skidPan=pan(mix.tires)
+ skid=gain(skidPan)
  // Broadband road scrub plus resonant rubber chatter, with independent pitch drift.
  play(noise,filter(skid,'bandpass',1900,.85))
  for(const [hz,q] of [[820,12],[1290,17],[2430,6]]){
@@ -244,8 +288,12 @@ export function startRace(car){
  spec=car;active=true;previousGear=0;cutUntil=0;wasHit=done=false
  profile=profiles[spec.code]||'four'
  drive.voice?.stop()
- drive.voice=play(motorBank(profile),exhaust)
- drive.voice.playbackRate.value=.32
+ rumble.voice?.stop()
+ const bank=motorBank(profile),when=ctx.currentTime+.01
+ drive.voice=play(bank,exhaust,true,when)
+ rumble.voice=play(rumble.wave,rumble,true,when)
+ drive.voice.playbackRate.value=rumble.voice.playbackRate.value=.32
+ for(const layer of [rumble,road,wind,air,whine])target(layer.gain,0,.015)
  target(drive.gain,.11)
  target(skid.gain,0)
  stopMusic()
@@ -257,13 +305,13 @@ export function leaveRace(){
  active=false;sync()
  stopMusic()
 }
-export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,finished,snow,progress,chain=0}){
+export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,finished,snow,progress,chain=0,tunnel=false}){
  if(!active||!ctx||done)return
  const now=ctx.currentTime
  if(finished){
  done=true
  stopMusic()
- for(const layer of [drive,whine,road,air,skid])target(layer.gain,0,.12)
+ for(const layer of [drive,rumble,whine,road,wind,air,skid])target(layer.gain,0,.12)
  ;[659,830,988,1318].forEach((note,i)=>blip(note,i*.09,.56,.21))
  return
  }
@@ -273,10 +321,14 @@ export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,fin
   const amount=Math.max(intensity,progress>=.8?.68:0)
   target(percussion.level.gain,amount*.84,chain>0?.105:.38)
  }
- if(hit&&!wasHit)burst(mix.tires,1250,.84,.41)
+ if(hit&&!wasHit){
+  burst(mix.tires,1250,.79,.41)
+  impact(mix.tires,.51,136,40,.37)
+ }
  wasHit=hit>0
  if(previousGear&&gear!==previousGear){
  cutUntil=now+.098
+ impact(mix.motor,.29,118,52,.18)
  burst(mix.motor,gear>previousGear?2400:960,.32,.22)
  }
  previousGear=gear
@@ -289,12 +341,19 @@ export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,fin
  (brake?.27:0)+Math.abs(steer)*Math.max(0,speedRatio-.55)*.65)*clamp((speed-14)/24))
  const rpm=Math.min(revLimit,Math.max(920+power*1450,revLimit*rev+power*170+skidAmount*730))
  target(drive.voice.playbackRate,rpm/3000,cut?.037:.079)
+ target(rumble.voice.playbackRate,rpm/3000,cut?.037:.079)
+ const torque=profile==='boxer'?1.2:profile==='rotor'?.85:1
+ target(rumble.gain,torque*(cut?.026:.043+power*.112+rev*.029),.048)
+ target(enginePan.pan,-slide*.13,.09)
+ target(skidPan.pan,Math.max(-.6,Math.min(.6,-slide*.46-steer*.09)),.067)
+ target(reflections.gain,tunnel?.185:.025,tunnel?.075:.18)
+ target(wind.gain,speedRatio**1.75*(tunnel?.14:.29),.18)
  target(exhaust.frequency,480+rpm*.13+power*1450,.08)
- target(drive.gain,cut?.076:.125+.125*power+.084*rev,.035)
+ target(drive.gain,cut?.076:.122+.123*power+.077*rev,.035)
  target(whine.voice.frequency,rpm*(profile==='rotor'?.173:.111),.06)
  target(whine.gain,.034*rev*power)
  target(air.gain,.055*rev+.12*power*rev)
- target(road.gain,speedRatio*.25)
+ target(road.gain,speedRatio*(snow?.2:.33))
  target(skid.voice.playbackRate,.8+.26*speedRatio+.13*Math.abs(slide)+.025*Math.sin(now*13))
  target(skid.gain,skidAmount*(snow?.18:.42),skidAmount>.1?.055:.097)
 }
