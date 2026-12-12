@@ -321,7 +321,7 @@ function ui(){
  }
  for(const [width,color] of [[10,'#101328aa'],[5,'#fff']]){map.strokeStyle=color;map.lineWidth=width;map.stroke()}
  map.restore();map.beginPath();map.moveTo(90,116);map.lineTo(99,137);map.lineTo(90,133);map.lineTo(81,137);map.closePath();map.fillStyle='#ff3456';map.fill()
- updateSound({speed:km,gear,slide,steer,hit,finished,snow:route.snow,
+ updateSound({progress:s/L,speed:km,gear,slide,steer,hit,finished,snow:route.snow,
   throttle:keys.ArrowUp||keys.KeyW,brake:keys.ArrowDown||keys.KeyS,drift:keys.Space&&v>8})
 }
 let last=performance.now()

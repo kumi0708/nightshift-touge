@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id)
 const controls=['music','motor','tires']
 const levels={music:.52,motor:.72,tires:.64}
 const storage='nightshift.audio.'
-const song=new URL('over-the-redline.mp3',document.baseURI)
+const song=new URL('apex-ignition.mp3',document.baseURI)
 let download
 function fetchTrack(){
  if(!download)download=fetch(song,{priority:'low'}).then(r=>{
@@ -97,10 +97,55 @@ function createMixer(){
  })
  skid.voice=play(squeal,skid)
 }
+// 96 bars of 4/4. Jump on an even bar to the 16-bar closing refrain.
+const barDuration=240/156, songLength=96*barDuration
+const musicVoices=new Set()
+function cueMusic(startBar,when){
+ const source=ctx.createBufferSource()
+ source.buffer=track
+ // The encoder adds 1105 samples of leading delay. Some decoders trim it.
+ const offset=track.duration-songLength>.02?1105/44100:0
+ source.loop=true
+ source.loopStart=offset+barDuration*startBar
+ source.loopEnd=Math.min(offset+songLength,track.duration)
+ const level=gain(mix.music)
+ source.connect(level)
+ level.gain.setValueAtTime(0,when)
+ level.gain.linearRampToValueAtTime(1.16,when+.009)
+ source.start(when,source.loopStart)
+ const voice={source,level,when,startBar}
+ musicVoices.add(voice)
+ source.onended=()=>{musicVoices.delete(voice);level.disconnect()}
+ return voice
+}
 function startMusic(){
  if(!track||bgm||!active||done)return
- bgm=play(track,mix.music)
- bgm.loopStart=.025;bgm.loopEnd=Math.min(120.025,track.duration)
+ bgm=cueMusic(0,ctx.currentTime+.025)
+}
+function stopMusic(){
+ const now=ctx.currentTime
+ for(const {source,level} of musicVoices){
+  level.gain.cancelScheduledValues(now)
+  level.gain.setTargetAtTime(0,now,.008)
+  source.stop(now+.05)
+ }
+ bgm=null
+}
+function finalRefrain(now){
+ if(!bgm||bgm.startBar!==0)return
+ const elapsed=Math.max(0,now-bgm.when)
+ const boundary=2*Math.ceil((elapsed+.05)/(2*barDuration))
+ const at=bgm.when+boundary*barDuration
+ // If the last chorus is already playing, extend it without restarting it.
+ if(boundary%96>=80){
+  bgm.source.loopStart=bgm.source.loopEnd-16*barDuration
+  bgm.startBar=80
+  return
+ }
+ bgm.level.gain.setValueAtTime(1.16,at-.022)
+ bgm.level.gain.linearRampToValueAtTime(0,at+.009)
+ bgm.source.stop(at+.012)
+ bgm=cueMusic(80,at)
 }
 function loadMusic(){
  if(loading||track)return
@@ -151,7 +196,7 @@ for(const id of controls){
  update()
 }
 $('mute').onclick=toggle
-$('songTitle').onclick=()=>{if(active&&!track){$('songTitle').textContent='Over the Redline · 160 BPM';loadMusic()}}
+$('songTitle').onclick=()=>{if(active&&!track){$('songTitle').textContent='APEX IGNITION · 156 BPM';loadMusic()}}
 window.addEventListener('keydown',e=>{
  if(e.code==='KeyM'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.type!=='search')toggle()
 })
@@ -178,25 +223,26 @@ export function startRace(car){
  drive.voice.playbackRate.value=.32
  target(drive.gain,.11)
  target(skid.gain,0)
- if(bgm){bgm.stop();bgm=null}
+ stopMusic()
  loadMusic();startMusic();sync()
  blip(660,0,.12,.17);blip(990,.12,.28,.17)
 }
 export function leaveRace(){
  if(!active)return
  active=false;sync()
- if(bgm){bgm.stop();bgm=null}
+ stopMusic()
 }
-export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,finished,snow}){
+export function updateSound({speed,gear,throttle,brake,drift,slide,steer,hit,finished,snow,progress}){
  if(!active||!ctx||done)return
  const now=ctx.currentTime
  if(finished){
  done=true
- if(bgm){bgm.stop();bgm=null}
+ stopMusic()
  for(const layer of [drive,whine,road,air,skid])target(layer.gain,0,.12)
  ;[659,830,988,1318].forEach((note,i)=>blip(note,i*.09,.56,.21))
  return
  }
+ if(progress>=.8)finalRefrain(now)
  if(hit&&!wasHit)burst(mix.tires,1250,.84,.41)
  wasHit=hit>0
  if(previousGear&&gear!==previousGear){
