@@ -86,3 +86,9 @@
  body:not(.selecting) #mixer{left:-87px}
  #mixer{max-height:calc(100dvh - 100px);overflow:auto;touch-action:pan-y}
 }
+
+#gridStart{position:absolute;top:34%;left:50%;transform:translate(-50%,-50%);text-align:center}
+#launch{pointer-events:auto;cursor:pointer;white-space:nowrap;background:linear-gradient(112deg,#ff3959,#d80e39);border:1px solid #ff7b90;border-radius:5px;box-shadow:0 5px 28px #25000dbb;padding:clamp(10px,2vh,18px) 36px;font:italic 900 clamp(18px,3vh,26px) Arial,sans-serif;letter-spacing:.12em;transform:skewX(-8deg)}
+#launch:hover{filter:brightness(1.14)}
+#signal{font:italic 1000 clamp(54px,15vh,136px)/1 Arial,sans-serif;letter-spacing:-.06em;text-shadow:0 4px 0 #d70c38,0 0 36px #ff204c,0 5px 20px #120322}
+#signal.green{color:#afffd8;text-shadow:0 4px 0 #07834a,0 0 36px #00ef80,0 5px 20px #021811}

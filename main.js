@@ -1,5 +1,5 @@
 import {skyShader,updateDawn} from './dawn.js'
-import {startRace,leaveRace,updateSound} from './sound.js'
+import {startCountdown,signalSound,leaveRace,updateSound} from './sound.js'
 import {courses,trace} from './courses.js'
 import {garage} from './garage.js'
 import './garage.css'
@@ -220,14 +220,40 @@ const snowfall=new T.Points(flakes,new T.PointsMaterial({size:.048,color:0xe2eef
 scene.add(snowfall)
 const smoke=Array.from({length:36},()=>{const m=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false}));scene.add(m);m.life=0;return m})
 let keys={},s,v,u,w,steer,elapsed,score,chain,slide,hit,finished,camA,count=0
+let phase='ready',deadline=0
+const launch=$('launch'),signal=$('signal')
+function showSignal(n){
+ signal.textContent=n||'GO!'
+ signal.classList.toggle('green',n===0)
+ signal.animate([{transform:'scale(1.35)',opacity:.3},{transform:'scale(1)',opacity:1}],{duration:180})
+ signalSound(n)
+}
+launch.onclick=()=>{
+ if(selecting||phase!=='ready')return
+ launch.hidden=true
+ phase='countdown'
+ startCountdown(spec)
+ deadline=performance.now()+3000
+ showSignal(3)
+}
+function updateStart(now){
+ if(phase==='countdown'){
+   const n=max(0,min(3,Math.ceil((deadline-now)/1000)))
+   if(n===0)phase='racing'
+   if(String(n)!==signal.textContent)showSignal(n)
+ }else if(phase==='racing'&&signal.textContent&&now>deadline+850)signal.textContent=''
+}
 function reset(){
+ phase='ready'
+ signal.textContent=''
+ launch.hidden=false
  s=v=u=steer=elapsed=score=chain=slide=hit=camA=0;w=-min(1.8,limit*.6);finished=false
  for(const m of smoke)m.life=0
 }
 reset()
 function press(k){
  keys[k]=true
- if(k==='KeyR'){reset();startRace(spec)}
+ if(k==='KeyR'){leaveRace();reset()}
 }
 let menuKey
 onkeydown=e=>{
@@ -236,6 +262,11 @@ onkeydown=e=>{
  return
  }
  if(menuKey?.(e)||selecting)return
+ if(e.code==='Enter'&&phase==='ready'&&!e.target.closest?.('button')){
+   e.preventDefault()
+   if(!e.repeat)launch.click()
+   return
+ }
  if(!e.repeat)press(e.code)
 }
 onkeyup=e=>keys[e.code]=false
@@ -247,7 +278,7 @@ for(const b of document.querySelectorAll('[data-k]')){
 const ease=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt))
 const bestKey=()=>route.id===20&&!reverse?'best':'best-'+route.id+'-'+direction.value
 function drive(dt){
- if(finished||selecting)return
+ if(finished||selecting||phase!=='racing')return
  const k=road[Math.floor(s)].k,gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS
  const dir=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA))
  steer=ease(steer,dir,9,dt)
@@ -261,7 +292,7 @@ function drive(dt){
  w=Math.sign(w)*limit;u*=-.18
  if(!hit){v*=.61;hit=.55;chain=0}
  }
- if(v>0||elapsed)elapsed+=dt
+ elapsed+=dt
  s=min(L,s+v*dt)
  if(abs(slide)>.24&&v>8&&!hit&&k*slide>0){
  chain+=dt;score+=dt*abs(slide)*v*10*min(4,1+chain*.5)
@@ -334,6 +365,7 @@ function ui(){
 let last=performance.now()
 function frame(now){
  const dt=max(0,min(.06,(now-last)/1000));last=now
+ if(!selecting)updateStart(now)
  for(let i=0;i<4;i++)drive(dt/4)
  camA=ease(camA,road[Math.floor(s+4)].a+steer*.05,8,dt)
  for(const m of smoke){m.life=max(0,m.life-dt*1.6);m.visible=m.life>0;m.position.y+=dt;m.material.opacity=m.life*.45;m.scale.setScalar(3.4-2.8*m.life)}
@@ -353,6 +385,6 @@ Promise.all(['side','side0','side1','side2','side3','grid0','grid1','grid2'].map
  const map=await loader.loadAsync(import.meta.env.BASE_URL+path)
  maps.set(path,map)
 })).then(()=>{
- menuKey=garage(select,()=>{keys={};reset();camera.clearViewOffset();selecting=false;startRace(spec)})
+ menuKey=garage(select,()=>{keys={};reset();camera.clearViewOffset();selecting=false})
  requestAnimationFrame(frame)
 }).catch(e=>{$('cars').textContent='読み込みに失敗しました。再読み込みしてください。';console.error(e)})

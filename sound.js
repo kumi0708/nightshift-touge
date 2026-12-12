@@ -15,6 +15,7 @@ function fetchTrack(){
  return download
 }
 window.addEventListener('load',()=>fetchTrack().catch(()=>{}),{once:true})
+let counting=false
 let ctx,master,mix,active=false,muted=localStorage[storage+'mute']==='1'
 let bgm,track,loading,drive,road,skid,noise,exhaust,air,whine
 let spec,previousGear=0,cutUntil=0,wasHit=false,done=false
@@ -179,7 +180,7 @@ function joinDrums(){
  percussion={source,level}
 }
 function startMusic(){
- if(!track||bgm||!active||done)return
+ if(counting||!track||bgm||!active||done)return
  bgm=cueMusic(0,ctx.currentTime+.025)
  joinDrums()
 }
@@ -283,9 +284,9 @@ document.addEventListener('visibilitychange',()=>{
  else if(active)enable()
  sync()
 })
-export function startRace(car){
+export function startCountdown(car){
  if(!enable())return
- spec=car;active=true;previousGear=0;cutUntil=0;wasHit=done=false
+ counting=true;spec=car;active=true;previousGear=0;cutUntil=0;wasHit=done=false
  profile=profiles[spec.code]||'four'
  drive.voice?.stop()
  rumble.voice?.stop()
@@ -297,8 +298,15 @@ export function startRace(car){
  target(drive.gain,.11)
  target(skid.gain,0)
  stopMusic()
- loadMusic();startMusic();sync()
- blip(660,0,.12,.17);blip(990,.12,.28,.17)
+ loadMusic();sync()
+}
+export function signalSound(n){
+ if(!active)return
+ if(n===0){
+   counting=false
+   startMusic()
+   blip(1320,0,.53,.32)
+ }else blip(660,0,.22,.26)
 }
 export function leaveRace(){
  if(!active)return

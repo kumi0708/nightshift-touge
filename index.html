@@ -19,7 +19,7 @@
 <div id="title">車両選択 <span id="total"></span></div>
 <input type="search" id="search" aria-label="車両検索" placeholder="ドライバー名・車種・型式で検索" autocomplete="off">
 <div id="cars">車両データを読み込み中…</div>
-<div id="routes"><div id="pick"><select id="course" aria-label="コース"></select><select id="direction" aria-label="走行方向"><option value="0">下り</option><option value="1">上り</option></select></div><canvas width="600" height="120" id="routeMap"></canvas><div id="routeInfo"></div></div><button id="go">走行開始　 ››</button>
+<div id="routes"><div id="pick"><select id="course" aria-label="コース"></select><select id="direction" aria-label="走行方向"><option value="0">下り</option><option value="1">上り</option></select></div><canvas width="600" height="120" id="routeMap"></canvas><div id="routeInfo"></div></div><button id="go">コースへ　 ››</button>
 </div></main>
 <button id="choose">車両選択　C</button><div id="hud"><header><h1>NIGHT<em>SHIFT</em></h1><small><span id="track"></span></small></header>
 <section><span id="time">00:00.00</span><div id="bar"><div id="progress"></div></div><small id="dist"></small></section>
@@ -27,5 +27,6 @@
 <footer><canvas id="map" width="180" height="156"></canvas><small id="turn"></small></footer>
 <article><canvas id="dial" width="500" height="500"></canvas><span id="speed">0</span><small><b id="gear">N</b> KM/H</small></article>
 <div id="help"><kbd>↑ ↓</kbd>加速・減速 <kbd>← →</kbd>ステア <kbd>SPACE</kbd>ドリフト <kbd>R</kbd>リトライ</div><div id="msg"></div>
+<div id="gridStart"><button id="launch" hidden>スタート　››</button><div id="signal" role="status"></div></div>
 <div id="touch"><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button><button data-k="Space">DRIFT</button><button data-k="ArrowDown">減速</button><button data-k="ArrowUp">加速</button><button data-k="KeyR">↻</button></div></div>
 <script type="module" src="/main.js"></script></body></html>
