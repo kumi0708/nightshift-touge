@@ -1,3 +1,5 @@
+import {garage} from './garage.js'
+import './garage.css'
 import {buildVehicle} from './vehicle.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -12,8 +14,9 @@ scene.fog=new T.FogExp2(0x314563,.009)
 scene.add(new T.HemisphereLight(0x98bafa,0x394064,.85))
 const sun=new T.DirectionalLight(0xffd7ae,.65);sun.position.set(4,3,-6);scene.add(sun)
 const loader=new T.TextureLoader()
+const maps=new Map()
 function texture(name,srgb=true){
- const t=loader.load(import.meta.env.BASE_URL+name)
+ const t=maps.get(name)||loader.load(import.meta.env.BASE_URL+name);maps.set(name,t)
  if(srgb)t.colorSpace=T.SRGBColorSpace
  t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t
 }
@@ -119,7 +122,21 @@ for(const [c,ms] of batches){
 batches.clear()
 while(trees.length)scene.add(new T.Mesh(mergeGeometries(trees.splice(0,80)),forest))
 const car=new T.Group();scene.add(car)
-const updateVehicle=buildVehicle(car,texture)
+let updateVehicle,spec,selecting=true
+const body=new T.Group();car.add(body)
+function select(next){
+ selecting=true;keys={};reset()
+ if(gain)gain.gain.value=0
+ if(spec===next)return
+ spec=next
+ body.traverse(m=>{if(m.isMesh){m.geometry.dispose();m.material.dispose()}})
+ body.clear()
+ updateVehicle=buildVehicle(body,texture,spec)
+ for(const l of lights){
+ l.position.z=2.14*body.scale.z
+ l.position.y=.755*body.scale.y
+ }
+}
 const tex=document.createElement('canvas');tex.width=tex.height=128
 const ctx=tex.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
 grad.addColorStop(0,'white');grad.addColorStop(1,'transparent');ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
@@ -154,24 +171,25 @@ function press(k){
  if(!audio){audio=new AudioContext();osc=audio.createOscillator();gain=audio.createGain();gain.gain.value=0;osc.type='triangle';osc.connect(gain).connect(audio.destination);osc.start()}
  keys[k]=true;if(k==='KeyR')reset()
 }
-onkeydown=e=>{if(!e.repeat)press(e.code)}
+let menuKey
+onkeydown=e=>{if(menuKey?.(e)||selecting)return;if(!e.repeat)press(e.code)}
 onkeyup=e=>keys[e.code]=false
 onblur=()=>{keys={};if(gain)gain.gain.value=0}
-for(const b of document.querySelectorAll('button')){
+for(const b of document.querySelectorAll('[data-k]')){
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.k)}
  b.onlostpointercapture=()=>keys[b.dataset.k]=false
 }
 const ease=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt))
 function drive(dt){
- if(finished)return
+ if(finished||selecting)return
  const k=road[Math.floor(s)].k,gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS
  const dir=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA))
  steer=ease(steer,dir,9,dt)
  const drift=keys.Space&&v>8
- v=max(0,min(49,v+dt*((gas?10:0)-(brake?19:0)-1.3-v*v*.003-(drift?6:0))))
- slide=ease(slide,drift?steer:0,drift?4:3,dt)
+ v=max(0,min(39+spec.power,v+dt*((gas?spec.power:0)-(brake?19:0)-1.3-v*v*.003-(drift?6:0))))
+ slide=ease(slide,drift?steer*spec.slip:0,drift?4:3,dt)
  const grip=drift?2.1:4.8
- u=ease(u,min(v*.52,drift?9:8)*steer-k*v*v/(drift?3.2:3.4),grip,dt)
+ u=ease(u,min(v*.52,drift?9:8)*steer*spec.turn-k*v*v/(drift?3.2:3.4),grip,dt)
  w+=u*dt;hit=max(0,hit-dt)
  if(abs(w)>4.25){
  w=Math.sign(w)*4.25;u*=-.18
@@ -191,6 +209,13 @@ function draw(){
  const back=5.97+v*.021
  camera.position.copy(car.position).add(new V(-sin(camA)*back,1.83,cos(camA)*back))
  camera.lookAt(car.position.clone().add(new V(sin(camA)*7,.81,-cos(camA)*7)))
+ if(selecting){
+ const narrow=innerWidth<=760&&!(innerHeight<=510&&innerWidth>innerHeight),aspect=camera.aspect
+ const distance=narrow?Math.max(5.3,2.48+2.32/aspect):Math.max(5.25,2.55+3.22/aspect)
+ camera.position.copy(car.position).add(new V(0,1.41,distance))
+ camera.lookAt(car.position.clone().add(new V(0,.69,0)))
+ camera.setViewOffset(innerWidth,innerHeight,narrow?0:Math.min(390,innerWidth*.33)/2,narrow?innerHeight*.205:-innerHeight*.028,innerWidth,innerHeight)
+ }
  sky.position.copy(camera.position);lamps.forEach(({light,halo},i)=>{
  const pos=(Math.floor(s/40)+i-1)*40
  light.visible=halo.visible=pos>=0&&pos<L+110
@@ -236,6 +261,13 @@ function frame(now){
  for(let i=0;i<4;i++)drive(dt/4)
  camA=ease(camA,road[Math.floor(s+4)].a+steer*.05,8,dt)
  for(const m of smoke){m.life=max(0,m.life-dt*1.6);m.visible=m.life>0;m.position.y+=dt;m.material.opacity=m.life*.45;m.scale.setScalar(3.4-2.8*m.life)}
- draw();ui();requestAnimationFrame(frame)
+ draw();if(!selecting)ui();requestAnimationFrame(frame)
 }
-requestAnimationFrame(frame)
+Promise.all([0,1,2].map(async n=>{
+ const path='grid'+n+'.png'
+ const map=await loader.loadAsync(import.meta.env.BASE_URL+path)
+ maps.set(path,map)
+})).then(()=>{
+ menuKey=garage(select,()=>{keys={};reset();camera.clearViewOffset();selecting=false})
+ requestAnimationFrame(frame)
+}).catch(e=>{$('cars').textContent='読み込みに失敗しました。再読み込みしてください。';console.error(e)})

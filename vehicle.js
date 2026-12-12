@@ -18,15 +18,81 @@ const sections=[
  [617,58,2103,.804,866,670]]
 const Y=y=>(724-y)*.00191,Z=z=>(z-1086)*.00194
 const axles=[425,1710]
-export function buildVehicle(car,texture){
- const rear=texture('rear.png'),side=texture('side.png')
- const paint=new T.MeshPhysicalMaterial({color:0xe1e2e8,roughness:.245,metalness:.17,clearcoat:1,side:T.DoubleSide})
+const colors={pearl:0xe1e2e8,white:0xffffff,silver:0xb2b8bf,red:0xea1722,blue:0x1559d5,navy:0x173265,lime:0x95b997,orange:0xf77a18,yellow:0xffc409,jade:0xa4b2a4,black:0x181821,charcoal:0x53585c}
+const bounds=new Map()
+function rearUV(map,index){
+ if(!bounds.has(index)){
+ const canvas=document.createElement('canvas');canvas.width=384;canvas.height=256
+ const ctx=canvas.getContext('2d')
+ ctx.drawImage(map.image,index%4*384,(index>>2)%4*256,384,256,0,0,384,256)
+ const data=ctx.getImageData(0,0,384,256).data
+ const widths=[]
+ for(let y=0;y<256;y++){
+ let x=0
+ for(;x<190;x++){
+ const p=(384*y+192+x)*4
+ if(data[p]>150&&data[p+2]>140&&data[p+1]<85)break
+ }
+ widths.push(x)
+ }
+ const top=widths.findIndex(w=>w>65)+3
+ bounds.set(index,{top,widths})
+ }
+ const {top,widths}=bounds.get(index)
+ return (v,t)=>{
+ const y=top+(v-12)/854*(215-top)
+ const w=Math.min(...widths.slice(Math.floor(y)-1,Math.ceil(y)+2))-6
+ return [(index%4+(192+t*w)/384)/4,((index>>2)%4+y/256)/4]
+ }
+}
+export function buildVehicle(car,texture,spec){
+ const {index,shape}=spec
+ const atlas=index<0?null:texture('grid'+(index>>4)+'.png')
+ const uvRear=atlas&&rearUV(atlas,index)
+ const [width,height,length,deck]={coupe:[1,1,1,0],sport:[1.055,.91,1.03,105],sedan:[1.035,1.05,1.065,195],hatch:[.98,1.06,.94,-54],roadster:[.97,.91,.92,235],mini:[.86,.9,.82,220]}[shape]
+ car.scale.set(width,height,length)
+ const color=colors[spec.paint]
+ const profile=sections.map(([y,f,r,...rest])=>[y,f,r-deck*Math.max(0,Math.min(1,(y-15)/95,(240-y)/55)),...rest])
+
+ const rear=atlas||texture('rear.png'),side=texture('side.png')
+ const paint=new T.MeshPhysicalMaterial({color,roughness:.245,metalness:.17,clearcoat:1,side:T.DoubleSide})
  const trim=new T.MeshStandardMaterial({color:0x090b10,roughness:.56,side:T.DoubleSide})
  const glass=new T.MeshPhysicalMaterial({color:0x08121d,metalness:.52,roughness:.09,clearcoat:1,side:T.DoubleSide})
  function surface(map,intensity,roughness){
  return new T.MeshPhysicalMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:intensity,side:T.DoubleSide,roughness,clearcoat:.55,clearcoatRoughness:.19,envMapIntensity:.42})
  }
  const flank=surface(side,.13,.43),hatch=surface(rear,.16,.29),lens=surface(rear,.7,.42),bumper=surface(rear,.08,.72)
+ if(atlas){
+ const tint=(mat,part)=>{
+ mat.customProgramCacheKey=()=>part
+ mat.onBeforeCompile=shader=>{
+ shader.uniforms.coat={value:new T.Color(color)}
+ const plates=[189,193,196,192,193,196,188,194,193,195,186,143,187,131,191,190,
+ 131,194,131,172,192,142,180,175,182,201,152,183,192,181,179,195,
+ 174,187,147,187,187,187,172,191,170,167,192,185,191,149,186,168]
+ shader.uniforms.plateY={value:1-plates[index]/256}
+ shader.fragmentShader='uniform vec3 coat; uniform float plateY;\n'+shader.fragmentShader.replace('#include <map_fragment>', `
+ #include <map_fragment>
+ vec3 src=diffuseColor.rgb;
+ float lum=dot(src,vec3(.299,.587,.114));
+ vec2 tile=fract(vMapUv*4.);
+ float paintMask=smoothstep(.013,.16,lum);
+ ${part==='side'?`
+ paintMask*=1.-smoothstep(.62,.66,vMapUv.y);
+ paintMask=max(paintMask,.83*(1.-smoothstep(.61,.63,vMapUv.y))*smoothstep(.155,.20,vMapUv.y));
+ `:`
+ float plate=(1.-smoothstep(.09,.134,abs(tile.x-.5)))*(1.-smoothstep(.07,.093,abs(tile.y-plateY)));
+ float bulbs=smoothstep(.16,.33,abs(tile.x-.5))*smoothstep(.18,.39,src.r-src.g)*step(.34,tile.y)*step(tile.y,.675);
+ paintMask*=1.-max(plate,bulbs);
+ `}
+ vec3 lacquer=coat*(.28+.94*lum)+vec3(.26*pow(lum,6.));
+ diffuseColor.rgb=mix(src,lacquer,paintMask);
+ `).replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance*=diffuseColor.rgb;')
+ }
+ }
+ tint(flank,'side')
+ for(const m of [hatch,bumper,lens])tint(m,'rear')
+ }
  const groups=new Map()
  function quad(mat,a,b,c,d){
  if(!groups.has(mat))groups.set(mat,{xyz:[],uv:[]})
@@ -48,10 +114,11 @@ export function buildVehicle(car,texture){
  }
  function endPoint([y,f,r,w,v,u],t,back){
  const curve=1-t*t
- return [t*w,Y(y),Z(back?r:f)+(back?1:-1)*(.036*curve+.025*(1-t**10)),(768+t*u)/1536,v/1024]
+ const uv=back&&uvRear?uvRear(v,t):[(768+t*u)/1536,v/1024]
+ return [t*w,Y(y),Z(back?r:f)+(back?1:-1)*(.036*curve+.025*(1-t**10)),...uv]
  }
- for(let i=1;i<sections.length;i++){
- const a=sections[i-1],b=sections[i]
+ for(let i=1;i<profile.length;i++){
+ const a=profile[i-1],b=profile[i]
  const n=Math.ceil((b[0]-a[0])/5)
  const row=k=>a.map((v,j)=>v+(b[j]-v)*k/n)
  for(let k=0;k<n;k++){
@@ -67,10 +134,10 @@ export function buildVehicle(car,texture){
  }
  }
  }
- const roof=(t,b)=>{const p=endPoint(sections[0],t/20,b);p[1]+=.025*(1-(t/20)**2);return p}
+ const roof=(t,b)=>{const p=endPoint(profile[0],t/20,b);p[1]+=.025*(1-(t/20)**2);return p}
  for(let t=-20;t<20;t++){
  quad(paint,roof(t,0),roof(t+1,0),roof(t+1,1),roof(t,1))
- for(const b of [0,1])quad(paint,roof(t,b),roof(t+1,b),endPoint(sections[0],(t+1)/20,b),endPoint(sections[0],t/20,b))
+ for(const b of [0,1])quad(paint,roof(t,b),roof(t+1,b),endPoint(profile[0],(t+1)/20,b),endPoint(profile[0],t/20,b))
  }
  for(const [mat,{xyz,uv}] of groups){
  const g=new T.BufferGeometry()
@@ -82,6 +149,15 @@ export function buildVehicle(car,texture){
  }
  add(new RoundedBoxGeometry(1.27,.47,3.92,3,.08),trim,0,.43,0)
  const chrome=new T.MeshStandardMaterial({color:0xddddde,metalness:.92,roughness:.18})
+ if([0,2,6,9,10,12,13,17,23,24,26,27,31,33,38,39,41].includes(index)){
+ const high=[0,2,9,23,24,26,27,33].includes(index)
+ const height=high?1.19:1.085
+ const blade=[26,33].includes(index)?trim:paint
+ add(new RoundedBoxGeometry(1.57,.043,.174,3,.02),blade,0,height,1.924)
+ for(const d of [-1,1]){
+ add(new RoundedBoxGeometry(.045,height-.959,.135,3,.02),blade,d*.633,(height+.959)/2,1.918).rotation.x=.19
+ }
+ }
  const wheels=[]
  for(const d of [-1,1]){
  add(new RoundedBoxGeometry(.165,.109,.135,4,.035),trim,d*.889,.985,-.52)
@@ -100,9 +176,11 @@ export function buildVehicle(car,texture){
  const well=add(new T.CylinderGeometry(.356,.356,.105,64),trim,d*.57,.32,z);well.rotation.z=Math.PI/2
  }
  }
+ if(!atlas){
  const pipe=add(new T.CylinderGeometry(.059,.059,.255,48,1,true),chrome,-.52,.174,2.02);pipe.rotation.x=Math.PI/2
  add(new T.TorusGeometry(.056,.004,10,48),chrome,-.52,.174,2.15)
  add(new T.CircleGeometry(.055,48),new T.MeshBasicMaterial({color:0x030304}),-.52,.174,2.144)
+ }
  return (distance,braking)=>{
  lens.emissiveIntensity=braking?.96:.54
  for(const disc of wheels)disc.rotation.z=-Math.sign(disc.position.x)*distance/.321
