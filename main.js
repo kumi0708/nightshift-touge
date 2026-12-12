@@ -1,3 +1,4 @@
+import {courses,trace} from './courses.js'
 import {garage} from './garage.js'
 import './garage.css'
 import {buildVehicle} from './vehicle.js'
@@ -24,13 +25,13 @@ const valley=texture('valley.png')
 valley.mapping=T.EquirectangularReflectionMapping
 scene.environment=valley;scene.environmentIntensity=.68
 const sky=new T.Mesh(new T.SphereGeometry(950,96,64),new T.ShaderMaterial({
- side:T.BackSide,depthWrite:false,uniforms:{pano:{value:valley}},
+ side:T.BackSide,depthWrite:false,uniforms:{pano:{value:valley},tone:{value:new T.Color()}},
  vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D pano;varying vec3 v;void main(){
+ fragmentShader:`uniform sampler2D pano;uniform vec3 tone;varying vec3 v;void main(){
  vec3 d=normalize(v);
  float u=atan(d.x,-d.z)/3.141593+.39;
  vec2 uv=vec2(1.-abs(mod(u,2.)-1.),clamp(asin(d.y)*1.08+.29,.01,.995));
- gl_FragColor=texture2D(pano,uv);
+ gl_FragColor=texture2D(pano,uv)*vec4(tone,1.);
  #include <colorspace_fragment>
  }`}))
 sky.renderOrder=-10;scene.add(sky)
@@ -38,18 +39,56 @@ const rock=texture('wall.jpg')
 const asphalt=texture('diff.jpg'),normal=texture('nor_gl.jpg',false),rough=texture('rough.jpg',false)
 const forest=new T.MeshBasicMaterial({map:texture('cedars.png'),color:0x354968,side:T.DoubleSide,alphaTest:.44,alphaToCoverage:true})
 const trees=[]
-const V=T.Vector3, road=[],L=2400
-let x=0,z=0,a=0
-const bends=[[30,104,-.016],[145,238,.024],[280,390,-.022],[440,530,.021],[570,620,-.015],[674,750,-.018],[793,900,.022],[950,1036,-.026],[1080,1160,.022],[1200,1290,-.013],[1350,1420,.021],[1460,1550,-.027],[1600,1700,.023],[1750,1840,-.02],[1890,1970,.023],[2010,2100,-.025],[2150,2250,.021],[2270,2340,-.016]]
-for(let i=-20;i<=L+160;i++){
- const k=bends.find(([s,e])=>i>=s&&i<e)?.[2]||0
- road[i]={x,z,a,k};a+=k;x+=sin(a);z-=cos(a)
+const V=T.Vector3,world=new T.Group();scene.add(world)
+let route,road,bends,L,reverse,limit,view=.78
+const course=$('course'),direction=$('direction')
+for(const c of courses)course.add(new Option(c.region+'　'+c.name,c.id))
+course.value=courses[Number(localStorage.routeId)]?.id??0
+direction.value=localStorage.reverse==='1'?'1':'0'
+function setRoute(){
+ route=courses[+course.value];reverse=direction.value==='1';L=route.L
+ direction.options[0].text=route.grade?'下り':'順走'
+ direction.options[1].text=route.grade?'上り':'逆走'
+ localStorage.routeId=route.id;localStorage.reverse=direction.value
+ limit=route.width/2-1.35
+ ;({road,bends}=trace(route,reverse))
+ const desc=direction.selectedOptions[0].text
+ $('track').textContent=route.name+' / '+desc
+ $('routeInfo').textContent=(L/1000).toFixed(2)+' km　'+bends.length+'カーブ　'+route.note
+ const map=$('routeMap'),ctx=map.getContext('2d')
+ ctx.clearRect(0,0,map.width,map.height)
+ const sample=road.slice(0,L+1),xs=sample.map(p=>p.x),zs=sample.map(p=>p.z)
+ const left=min(...xs),bottom=min(...zs),dx=max(...xs)-left,dz=max(...zs)-bottom
+ const scale=min(580/dz,96/dx)
+ ctx.beginPath()
+ for(let i=0;i<=L;i++){
+ const {x,z}=road[i],u=300+(bottom+dz/2-z)*scale,v=60+(x-left-dx/2)*scale
+ ctx.lineTo(u,v)
+ if(i===0||i===L){ctx.fillStyle=i?'#ff4563':'white';ctx.fillRect(u-6,v-6,12,12)}
+ }
+ ctx.lineJoin='round';ctx.lineWidth=4;ctx.strokeStyle='#ff8093';ctx.stroke()
+ world.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.material!==forest)o.material.dispose()}})
+ world.clear()
+ seed=74+route.id
+ buildRoad()
+ scene.fog.color.set(route.snow?0x9eabc1:0x314563)
+ scene.fog.density=route.snow?.015:.008
+ forest.color.set(route.snow?0xb3c3df:route.id===6?0xac6941:route.id===17?0x517167:0x354968)
+ sky.material.uniforms.tone.value.set(route.snow?0x98b4ce:route.id===6?0xffddba:route.id===11?0x72718a:route.id===12?0xa3bdf0:0xffffff)
+}
+course.onchange=direction.onchange=setRoute
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{
+ view=Number(b.dataset.view)
+ for(const c of document.querySelectorAll('[data-view]'))c.setAttribute('aria-pressed',String(b===c))
 }
 function point(s,w=0,h=0){
  const i=Math.floor(s),p=road[i],t=s-i
- return new V(p.x+sin(p.a)*t+w*cos(p.a),h-.055*s,p.z-cos(p.a)*t+w*sin(p.a))
+ return new V(p.x+sin(p.a)*t+w*cos(p.a),p.y+h+p.slope*t,p.z-cos(p.a)*t+w*sin(p.a))
 }
-const batches=new Map()
+function buildRoad(){
+ const lateral=route.width/11.2
+ const localPoint=(s,w,h)=>point(s,w*lateral,h)
+ const batches=new Map()
 function mesh(g,c,parent=scene){
  const flat=typeof c==='string'&&c.startsWith('!')
  const m=new T.Mesh(g,flat?new T.MeshBasicMaterial({color:c.slice(1)}):new T.MeshLambertMaterial({color:c}))
@@ -62,20 +101,20 @@ function box(parent,c,w,h,d,pos,angle=0){
 function ribbon(l,r,h,j,c,start=-18,end=L+150,step=2){
  const vs=[],uv=[]
  for(let i=start;i<end;i+=step){
- const u=point(i,l,h),v=point(i,r,j),w=point(i+step,l,h),q=point(i+step,r,j)
+ const u=localPoint(i,l,h),v=localPoint(i,r,j),w=localPoint(i+step,l,h),q=localPoint(i+step,r,j)
  for(const p of [u,v,w,v,q,w]){
  vs.push(...p.toArray());uv.push((p===u||p===w?l:r)/4,(p===u||p===v?i:i+step)/4)
  }
  }
  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vs,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals()
  const pavement=c===0x393949,paint=h>0&&h<.1
- const mat=new T.MeshStandardMaterial({color:pavement?0xb1bac5:c,side:T.DoubleSide,
- map:pavement?asphalt:h>=10?rock:null,normalMap:pavement||paint||h>=10?normal:null,
- normalScale:new T.Vector2(.48,.48),roughnessMap:rough,roughness:pavement?.42:.64,metalness:h>.4&&h<1?.68:.05})
- scene.add(new T.Mesh(g,mat))
+ const mat=new T.MeshStandardMaterial({color:pavement?(route.snow?0xe6eeff:0xb1bac5):c,side:T.DoubleSide,
+ map:pavement?(route.snow?null:asphalt):h>=10?rock:null,normalMap:pavement||paint||h>=10?normal:null,
+ normalScale:new T.Vector2(.48,.48),roughnessMap:rough,roughness:pavement?(route.snow?.9:.42):.64,metalness:h>.4&&h<1?.68:.05})
+ world.add(new T.Mesh(g,mat))
 }
 ribbon(-5.6,5.6,0,0,0x393949)
-ribbon(-.065,.065,.012,.012,0xffa12c)
+if(route.width>7.5)ribbon(-.065,.065,.012,.012,0xffa12c)
 for(const d of [-1,1]){
  ribbon(d*5-.08,d*5+.08,.015,.015,0xeeeaf7)
  ribbon(d*5.7-.08,d*5.7+.08,.72,.72,0xabaec0)
@@ -85,12 +124,21 @@ for(const d of [-1,1]){
  ribbon(shift(j),shift(j+1),.44+j*.047,.44+(j+1)*.047,0xa6adbc)
  }
 }
-ribbon(-22,-5.5,10,-.03,0x91999f)
+if(route.id===19){
+ ribbon(5.6,70,-1,-1,0x395575)
+ ribbon(-19,-5.5,1,-.03,0x1d313e)
+}else ribbon(-22,-5.5,10,-.03,route.snow?0xdfe6f2:0x91999f)
+if(route.tunnel){
+ const from=reverse?L-1600:1400
+ ribbon(-6.4,6.4,6.4,6.4,0x444052,from,from+200)
+ for(const d of [-1,1])ribbon(d*6.4,d*6.4,-.3,6.4,0x797583,from,from+200)
+}
+for(let i=0;i<16;i++)ribbon(-5+i*.625,-5+(i+1)*.625,.02,.02,i%2?0x141522:0xeeeeee,L-1,L,1)
 ribbon(5.5,19,-.03,-15,0x22263a)
 for(let i=-15;i<L+110;i+=5){
  const {a,k}=road[i]
  for(const d of [-1,1]){
- const b=(w,h,l,y,c)=>box(scene,c,w,h,l,point(i,d*y[0],y[1]),a)
+ const b=(w,h,l,y,c)=>box(scene,c,w,h,l,localPoint(i,d*y[0],y[1]),a)
  b(.13,.83,.13,[5.78,.39],0x87899b)
  b(.13,.13,.14,[5.72,.79],'!#ffb645')
  if(k*d<0&&i%15===0){
@@ -100,7 +148,7 @@ for(let i=-15;i<L+110;i+=5){
  }
  for(let n=0;n<3;n++){
  const off=n===2?10+rand()*6:-10.6-rand()*8
- if(off>0&&i<110)continue
+ if(off>0&&(route.id===19||i<110||Math.sin(i/115+route.id)>.2))continue
  const size=10+rand()*10
  const base=point(i+rand()*4,off,off>0?-10:-2)
  for(const angle of [.55,-.88]){
@@ -110,17 +158,19 @@ for(let i=-15;i<L+110;i+=5){
  }
  }
  if(i%40===0){
- box(scene,0x343347,.13,6,.13,point(i,-6,3),a)
- box(scene,0x343347,2.6,.1,.12,point(i,-4.75,6),a)
- box(scene,'!#fff1bf',1,.12,.4,point(i,-3.9,5.9),a)
+ box(scene,0x343347,.13,6,.13,localPoint(i,-6,3),a)
+ box(scene,0x343347,2.6,.1,.12,localPoint(i,-4.75,6),a)
+ box(scene,'!#fff1bf',1,.12,.4,localPoint(i,-3.9,5.9),a)
  }
 }
 for(const [c,ms] of batches){
  const gs=ms.map(m=>{m.updateMatrix();return m.geometry.applyMatrix4(m.matrix)})
- const m=new T.Mesh(mergeGeometries(gs),ms[0].material);m.material.side=T.DoubleSide;scene.add(m)
+ const m=new T.Mesh(mergeGeometries(gs),ms[0].material);m.material.side=T.DoubleSide;world.add(m)
 }
 batches.clear()
-while(trees.length)scene.add(new T.Mesh(mergeGeometries(trees.splice(0,80)),forest))
+while(trees.length)world.add(new T.Mesh(mergeGeometries(trees.splice(0,80)),forest))
+}
+setRoute()
 const car=new T.Group();scene.add(car)
 let updateVehicle,spec,selecting=true
 const body=new T.Group();car.add(body)
@@ -133,8 +183,8 @@ function select(next){
  body.clear()
  updateVehicle=buildVehicle(body,texture,spec)
  for(const l of lights){
- l.position.z=2.14*body.scale.z
- l.position.y=.755*body.scale.y
+ l.position.z=body.userData.L/2+.025
+ l.position.y=body.userData.tailY
  }
 }
 const tex=document.createElement('canvas');tex.width=tex.height=128
@@ -159,10 +209,15 @@ const lamps=Array.from({length:5},()=>{
  halo.scale.set(4,4,1);scene.add(light,halo);return {light,halo}
 })
 
+const flakes=new T.BufferGeometry()
+const snowPos=Float32Array.from({length:1800},()=>Math.random()*32-16)
+flakes.setAttribute('position',new T.BufferAttribute(snowPos,3))
+const snowfall=new T.Points(flakes,new T.PointsMaterial({size:.048,color:0xe2eeff,transparent:true,opacity:.76,map:glow,depthWrite:false}))
+scene.add(snowfall)
 const smoke=Array.from({length:36},()=>{const m=new T.Sprite(new T.SpriteMaterial({map:glow,transparent:true,depthWrite:false}));scene.add(m);m.life=0;return m})
 let keys={},s,v,u,w,steer,elapsed,score,chain,slide,hit,finished,camA,count=0
 function reset(){
- s=v=u=steer=elapsed=score=chain=slide=hit=camA=0;w=-1.8;finished=false
+ s=v=u=steer=elapsed=score=chain=slide=hit=camA=0;w=-min(1.8,limit*.6);finished=false
  for(const m of smoke)m.life=0
 }
 reset()
@@ -180,6 +235,7 @@ for(const b of document.querySelectorAll('[data-k]')){
  b.onlostpointercapture=()=>keys[b.dataset.k]=false
 }
 const ease=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt))
+const bestKey=()=>route.id===20&&!reverse?'best':'best-'+route.id+'-'+direction.value
 function drive(dt){
  if(finished||selecting)return
  const k=road[Math.floor(s)].k,gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS
@@ -188,11 +244,11 @@ function drive(dt){
  const drift=keys.Space&&v>8
  v=max(0,min(39+spec.power,v+dt*((gas?spec.power:0)-(brake?19:0)-1.3-v*v*.003-(drift?6:0))))
  slide=ease(slide,drift?steer*spec.slip:0,drift?4:3,dt)
- const grip=drift?2.1:4.8
+ const grip=(drift?2.1:4.8)*(route.snow?.57:1)
  u=ease(u,min(v*.52,drift?9:8)*steer*spec.turn-k*v*v/(drift?3.2:3.4),grip,dt)
  w+=u*dt;hit=max(0,hit-dt)
- if(abs(w)>4.25){
- w=Math.sign(w)*4.25;u*=-.18
+ if(abs(w)>limit){
+ w=Math.sign(w)*limit;u*=-.18
  if(!hit){v*=.61;hit=.55;chain=0}
  }
  if(v>0||elapsed)elapsed+=dt
@@ -200,26 +256,31 @@ function drive(dt){
  if(abs(slide)>.24&&v>8&&!hit&&k*slide>0){
  chain+=dt;score+=dt*abs(slide)*v*10*min(4,1+chain*.5)
  }else chain=0
- if(s>=L){finished=true;localStorage.best=Math.max(score,Number(localStorage.best)||0)}
+ if(s>=L){finished=true;localStorage[bestKey()]=Math.max(score,Number(localStorage[bestKey()])||0)}
 }
 function draw(){
  const p=road[Math.floor(s)],yaw=p.a+u*.022+slide*.51
- car.position.copy(point(s,w,.02));car.rotation.set(-.055,-yaw,-steer*.028,'YXZ')
+ car.position.copy(point(s,w,.02));car.rotation.set(p.slope*cos(yaw-p.a),-yaw,-p.slope*sin(yaw-p.a)-steer*.012,'YXZ')
  updateVehicle(s,keys.ArrowDown||keys.Space||keys.KeyS)
  const back=5.97+v*.021
- camera.position.copy(car.position).add(new V(-sin(camA)*back,1.83,cos(camA)*back))
- camera.lookAt(car.position.clone().add(new V(sin(camA)*7,.81,-cos(camA)*7)))
+ camera.position.copy(point(s-back,w*.84,1.5))
+ camera.lookAt(car.position.clone().add(new V(sin(camA)*7,.81+(p.slope+.055)*7,-cos(camA)*7)))
  if(selecting){
  const narrow=innerWidth<=760&&!(innerHeight<=510&&innerWidth>innerHeight),aspect=camera.aspect
- const distance=narrow?Math.max(5.3,2.48+2.32/aspect):Math.max(5.25,2.55+3.22/aspect)
- camera.position.copy(car.position).add(new V(0,1.41,distance))
+ const span=body.userData.L*sin(view)+body.userData.W*cos(view)
+ const available=narrow?aspect:(innerWidth-min(390,innerWidth*.33))/innerHeight
+ const distance=max(narrow?6.6:4.9,span/(available*.91)+cos(view)*1.75)
+ const sideSign=distance*sin(view)<route.width*.48?-1:1
+ car.position.copy(point(3,0,.018))
+ car.rotation.x=road[3].slope
+ camera.position.copy(car.position).add(new V(sideSign*sin(view)*distance,1.24+cos(view)*(1.05-road[3].slope*distance),cos(view)*distance))
  camera.lookAt(car.position.clone().add(new V(0,.69,0)))
  camera.setViewOffset(innerWidth,innerHeight,narrow?0:Math.min(390,innerWidth*.33)/2,narrow?innerHeight*.205:-innerHeight*.028,innerWidth,innerHeight)
  }
  sky.position.copy(camera.position);lamps.forEach(({light,halo},i)=>{
  const pos=(Math.floor(s/40)+i-1)*40
  light.visible=halo.visible=pos>=0&&pos<L+110
- if(light.visible){light.position.copy(point(pos,-3.9,5.58));halo.position.copy(point(pos,-3.9,5.84))}
+ if(light.visible){light.position.copy(point(pos,-3.9*route.width/11.2,5.58));halo.position.copy(point(pos,-3.9*route.width/11.2,5.84))}
  })
  for(const l of lights)l.material.opacity=keys.ArrowDown||keys.Space?1:.27
  if(abs(slide)>.2&&!finished&&v>7){
@@ -237,7 +298,7 @@ function ui(){
  $('time').textContent=pad(elapsed/60)+':'+pad(elapsed%60)+'.'+pad(elapsed*100%100)
  $('dist').textContent=((L-s)/1000).toFixed(2)+' KM'
  $('progress').style.width=s/L*100+'%'
- $('msg').textContent=finished?'FINISH　BEST '+Math.floor(localStorage.best)+'　↻ R':hit?'GUARD RAIL':''
+ $('msg').textContent=finished?'FINISH　BEST '+Math.floor(localStorage[bestKey()])+'　↻ R':hit?'GUARD RAIL':''
  const next=bends.find(b=>b[1]>s)
  $('turn').textContent=next?(next[2]>0?'↱ RIGHT':'↰ LEFT')+'　'+(next[0]>s?Math.ceil(next[0]-s)+' m':'NOW'):'FINISH'
  dial.clearRect(0,0,500,500)
@@ -261,10 +322,19 @@ function frame(now){
  for(let i=0;i<4;i++)drive(dt/4)
  camA=ease(camA,road[Math.floor(s+4)].a+steer*.05,8,dt)
  for(const m of smoke){m.life=max(0,m.life-dt*1.6);m.visible=m.life>0;m.position.y+=dt;m.material.opacity=m.life*.45;m.scale.setScalar(3.4-2.8*m.life)}
+ snowfall.visible=route.snow
+ if(route.snow){
+ snowfall.position.copy(car.position)
+ for(let i=1;i<snowPos.length;i+=3){
+ snowPos[i]-=dt*2.8
+ if(snowPos[i]<-4)snowPos[i]+=18
+ }
+ flakes.attributes.position.needsUpdate=true
+ }
  draw();if(!selecting)ui();requestAnimationFrame(frame)
 }
-Promise.all([0,1,2].map(async n=>{
- const path='grid'+n+'.png'
+Promise.all(['side','side0','side1','side2','side3','grid0','grid1','grid2'].map(async n=>{
+ const path=n+'.png'
  const map=await loader.loadAsync(import.meta.env.BASE_URL+path)
  maps.set(path,map)
 })).then(()=>{

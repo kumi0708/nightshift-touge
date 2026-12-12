@@ -102,7 +102,7 @@ export function garage(select,start){
  if(e.code==='Escape'||e.code==='KeyC'){el('choose').click();return true}
  return false
  }
- if(e.isComposing)return true
+ if(e.isComposing||e.target.tagName==='SELECT')return true
  const dir={ArrowDown:1,ArrowUp:-1,ArrowLeft:-1,ArrowRight:1}[e.code]
  if(e.code==='Enter'){e.preventDefault();launch()}
  else if(dir&&filtered.length&&!(e.target===query&&/Left|Right/.test(e.code))){
