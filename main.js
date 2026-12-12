@@ -1,3 +1,4 @@
+import {skyShader,updateDawn} from './dawn.js'
 import {startRace,leaveRace,updateSound} from './sound.js'
 import {courses,trace} from './courses.js'
 import {garage} from './garage.js'
@@ -13,7 +14,10 @@ document.body.append(renderer.domElement)
 onresize=()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(min(devicePixelRatio,1.6));renderer.setSize(innerWidth,innerHeight)}
 onresize()
 scene.fog=new T.FogExp2(0x314563,.009)
-scene.add(new T.HemisphereLight(0x98bafa,0x394064,.85))
+const ambient=new T.HemisphereLight(0x98bafa,0x394064,.85)
+scene.add(ambient)
+const treesTint=new T.Color(),beams=[]
+let bulb
 const sun=new T.DirectionalLight(0xffd7ae,.65);sun.position.set(4,3,-6);scene.add(sun)
 const loader=new T.TextureLoader()
 const maps=new Map()
@@ -26,15 +30,9 @@ const valley=texture('valley.png')
 valley.mapping=T.EquirectangularReflectionMapping
 scene.environment=valley;scene.environmentIntensity=.68
 const sky=new T.Mesh(new T.SphereGeometry(950,96,64),new T.ShaderMaterial({
- side:T.BackSide,depthWrite:false,uniforms:{pano:{value:valley},tone:{value:new T.Color()}},
+ side:T.BackSide,depthWrite:false,uniforms:{solar:{value:new T.Vector3()},progress:{value:-1},blue:{value:0},gold:{value:0},day:{value:0},pano:{value:valley},tone:{value:new T.Color()}},
  vertexShader:`varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
- fragmentShader:`uniform sampler2D pano;uniform vec3 tone;varying vec3 v;void main(){
- vec3 d=normalize(v);
- float u=atan(d.x,-d.z)/3.141593+.39;
- vec2 uv=vec2(1.-abs(mod(u,2.)-1.),clamp(asin(d.y)*1.08+.29,.01,.995));
- gl_FragColor=texture2D(pano,uv)*vec4(tone,1.);
- #include <colorspace_fragment>
- }`}))
+ fragmentShader:skyShader}))
 sky.renderOrder=-10;scene.add(sky)
 const rock=texture('wall.jpg')
 const asphalt=texture('diff.jpg'),normal=texture('nor_gl.jpg',false),rough=texture('rough.jpg',false)
@@ -74,7 +72,7 @@ function setRoute(){
  buildRoad()
  scene.fog.color.set(route.snow?0x9eabc1:0x314563)
  scene.fog.density=route.snow?.015:.008
- forest.color.set(route.snow?0xb3c3df:route.id===6?0xac6941:route.id===17?0x517167:0x354968)
+ treesTint.set(route.snow?0xb3c3df:route.id===6?0xac6941:route.id===17?0x517167:0x354968)
  sky.material.uniforms.tone.value.set(route.snow?0x98b4ce:route.id===6?0xffddba:route.id===11?0x72718a:route.id===12?0xa3bdf0:0xffffff)
 }
 course.onchange=direction.onchange=setRoute
@@ -152,7 +150,7 @@ for(let i=-15;i<L+110;i+=5){
  }
  for(let n=0;n<3;n++){
  const off=n===2?10+rand()*6:-10.6-rand()*8
- if(off>0&&(route.id===19||i<110||Math.sin(i/115+route.id)>.2))continue
+ if(off>0&&(i>L-200||route.id===19||i<110||Math.sin(i/115+route.id)>.2))continue
  const size=10+rand()*10
  const base=point(i+rand()*4,off,off>0?-10:-2)
  for(const angle of [.55,-.88]){
@@ -170,6 +168,7 @@ for(let i=-15;i<L+110;i+=5){
 for(const [c,ms] of batches){
  const gs=ms.map(m=>{m.updateMatrix();return m.geometry.applyMatrix4(m.matrix)})
  const m=new T.Mesh(mergeGeometries(gs),ms[0].material);m.material.side=T.DoubleSide;world.add(m)
+ if(c==="!#fff1bf")bulb=m.material
 }
 batches.clear()
 while(trees.length)world.add(new T.Mesh(mergeGeometries(trees.splice(0,80)),forest))
@@ -204,6 +203,7 @@ for(const d of [-1,1]){
 const shadow=new T.Mesh(new T.PlaneGeometry(5.2,8.5),new T.MeshBasicMaterial({map:glow,transparent:true,color:0x000000,depthWrite:false}));shadow.rotation.x=-PI/2;shadow.position.y=.055;car.add(shadow)
 for(const d of [-1,1]){
  const beam=new T.SpotLight(0xffefd8,850,55,.46,.72,1.68)
+ beams.push(beam)
  beam.position.set(d*.7,.78,-2.15);beam.target.position.set(d*2,-.74,-16);car.add(beam,beam.target)
  const red=new T.PointLight(0xff0710,.78,5);red.position.set(d*.66,.41,2.44);car.add(red)
 }
@@ -287,6 +287,9 @@ function draw(){
  camera.lookAt(car.position.clone().add(new V(0,.69,0)))
  camera.setViewOffset(innerWidth,innerHeight,narrow?0:Math.min(390,innerWidth*.33)/2,narrow?innerHeight*.205:-innerHeight*.028,innerWidth,innerHeight)
  }
+ updateDawn({uniforms:sky.material.uniforms,progress:selecting?-1:s/L,heading:road[L].a+.28,
+   scene,sun,ambient,forest,trees:treesTint,lamps,beams,bulb,snow:route.snow,
+   tunnel:route.tunnel&&s>=tunnelStart()&&s<tunnelStart()+200})
  sky.position.copy(camera.position);lamps.forEach(({light,halo},i)=>{
  const pos=(Math.floor(s/40)+i-1)*40
  light.visible=halo.visible=pos>=0&&pos<L+110
